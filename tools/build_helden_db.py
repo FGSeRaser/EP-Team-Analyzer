@@ -183,6 +183,12 @@ def main():
             continue
         # Datum 2200 = im Spiel angelegt, aber noch ohne Termin (empuzzled listet sie schon)
         datum_offen = datum.startswith("2200")
+        # Platzhalter-Termine weit in der Zukunft (z. B. 2028-10-14 für Saison 6) sind auch „ohne Termin“
+        try:
+            if (datetime.strptime(datum[:10], "%Y-%m-%d") - heute).days > 365:
+                datum_offen = True
+        except ValueError:
+            pass
         if datum_offen:
             statistik["noch ohne termin"] += 1
 
@@ -302,8 +308,8 @@ def main():
         if datum_offen:
             held["neu"] = 1
             held["d"] = ""
-            if (spezial.get("id") or "") == "tackle":
-                held["uv"] = 1  # Fähigkeit im Spiel noch Platzhalter
+            if (spezial.get("id") or "") == "tackle" or "NOT FINAL" in held.get("skne", ""):
+                held["uv"] = 1  # Fähigkeit im Spiel noch Platzhalter / nicht endgültig
         else:
             try:
                 if datetime.strptime(datum[:10], "%Y-%m-%d") > heute:
