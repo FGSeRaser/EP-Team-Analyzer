@@ -90,3 +90,14 @@ jobs:
           body: ${{ steps.text.outputs.text }}
           files: EP-Team-Analyzer.apk
           make_latest: true
+
+      - name: Alte Releases löschen (nur die 3 neuesten bleiben)
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" \
+            --jq '[.[] | select(.tag_name | startswith("build-"))] | sort_by(.tag_name | ltrimstr("build-") | tonumber) | reverse | .[3:] | .[].tag_name' |
+          while read -r tag; do
+            [ -n "$tag" ] && gh release delete "$tag" --repo "$GITHUB_REPOSITORY" --cleanup-tag -y || true
+          done
