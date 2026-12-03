@@ -101,6 +101,8 @@ class TeamBuilder {
   TeamBuilder(this.a,
       {this.kraftVon = const {},
       this.werteVon = const {},
+      this.farbMuster,
+      this.farbWunsch = const [],
       this.gegnerKraft = const {},
       this.truppenInventar = const [],
       this.zufall,
@@ -109,6 +111,51 @@ class TeamBuilder {
 
   /// Titan mit Besonderheiten (für den Titan-Modus)
   final TitanInfo? titan;
+
+  /// Gewünschte Farbverteilung, z. B. [2, 2, 1] oder [3, 1, 1] (Summe 5). null = egal
+  final List<int>? farbMuster;
+
+  /// Feste Farbe je Gruppe im Muster (gleiche Reihenfolge), null = beliebige Farbe
+  final List<String?> farbWunsch;
+
+  /// Wie viele Helden passen nicht zur gewünschten Farbverteilung? (0 = passt)
+  /// Funktioniert auch für halbe Teams: zählt nur, was sich nicht mehr einfügen lässt.
+  int farbFehler(List<Held> t) {
+    final muster = farbMuster;
+    if (muster == null || muster.isEmpty) return 0;
+    final anzahl = <String, int>{};
+    for (final h in t) {
+      anzahl[h.element] = (anzahl[h.element] ?? 0) + 1;
+    }
+    var platziert = 0;
+    final festeFarben = <String>{};
+    final freieGruppen = <int>[];
+    for (var i = 0; i < muster.length; i++) {
+      final f = i < farbWunsch.length ? farbWunsch[i] : null;
+      if (f != null && festeFarben.add(f)) {
+        platziert += math.min(anzahl[f] ?? 0, muster[i]);
+      } else {
+        freieGruppen.add(muster[i]);
+      }
+    }
+    // Übrige Farben auf die freien Gruppen verteilen: größte Farbe in die größte Gruppe
+    final rest = [for (final e in anzahl.entries) if (!festeFarben.contains(e.key)) e.value]..sort((x, y) => y.compareTo(x));
+    freieGruppen.sort((x, y) => y.compareTo(x));
+    for (var i = 0; i < math.min(rest.length, freieGruppen.length); i++) {
+      platziert += math.min(rest[i], freieGruppen[i]);
+    }
+    return t.length - platziert;
+  }
+
+  /// Text zur Farbwahl, z. B. „2× Eis (blau), 2× beliebig, 1× beliebig“
+  String farbText() {
+    final muster = farbMuster;
+    if (muster == null) return '';
+    return [
+      for (var i = 0; i < muster.length; i++)
+        '${muster[i]}× ${(i < farbWunsch.length ? farbWunsch[i] : null) == null ? tx('beliebig', 'any') : _farbName(farbWunsch[i]!)}',
+    ].join(', ');
+  }
 
   final Map<String, double> _rauschen = {};
   double _rauschenVon(Held h) => zufall == null ? 0 : _rauschen.putIfAbsent(h.basisId, () => zufall!.nextDouble() * 0.10);
@@ -854,6 +901,7 @@ class TeamBuilder {
     final fuerAufgaben = m == Modus.gegner ? Modus.angriff : m;
     schlecht.insertAll(0, harmonie(t, fuerAufgaben).gruende);
     schlecht.insertAll(0, zuSchwach(t, fuerAufgaben));
+    if (farbMuster != null && farbFehler(t) == 0) gut.insert(0, tx('Farbwahl: ${farbText()}', 'Colors: ${farbText()}'));
     final zs = zusammenspiel(t, m);
     gut.insertAll(0, zs.gut);
     schlecht.addAll(zs.schlecht);
@@ -911,7 +959,7 @@ class TeamBuilder {
     // die einem schon gezeigten Team zu sehr ähneln – so kommen neue Builds,
     // die trotzdem gut zusammenpassen.
     double wert(List<Held> t) {
-      var w = basis(t);
+      var w = basis(t) - 0.6 * farbFehler(t);
       if (zufall != null && t.isNotEmpty) w += t.map(_rauschenVon).reduce((x, y) => x + y) / t.length;
       if (schonGezeigt.isNotEmpty) {
         final ids = t.map((h) => h.basisId).toSet();
@@ -934,6 +982,7 @@ class TeamBuilder {
     }
     for (final start in startHelden) {
       final team = _suche(kandidaten, [start], wert);
+      if (farbFehler(team) > 0) continue; // passt nicht zur gewünschten Farbwahl
       final k = schluessel(team);
       if (verboten.contains(k)) continue;
       if (ergebnisse.every((e) => schluessel(e) != k)) ergebnisse.add(team);
@@ -998,6 +1047,12 @@ class TeamBuilder {
         ..sort((x, y) => (kraft(y) * tempoWert(y.tempoId) * wirkung(y, fuerAufgaben))
             .compareTo(kraft(x) * tempoWert(x.tempoId) * wirkung(x, fuerAufgaben)));
       auswahl.addAll(anbieter.take(6));
+    }
+    // Mit Farbwahl: je Farbe die besten Helden dazunehmen, damit genug von jeder Farbe da sind
+    if (farbMuster != null) {
+      for (final f in const ['rot', 'blau', 'gruen', 'gelb', 'lila']) {
+        auswahl.addAll(liste.where((h) => h.element == f).take(12));
+      }
     }
     final out = auswahl.toList()..sort((x, y) => bewertet[y]!.compareTo(bewertet[x]!));
     return out;

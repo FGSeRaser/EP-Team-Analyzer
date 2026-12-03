@@ -163,6 +163,35 @@ void main() {
     expect(klein.wirkung(h, Modus.verteidigung), lessThan(b.wirkung(h, Modus.verteidigung)));
   });
 
+  test('Team-Builder: Farbwahl 2-2-1 und 3-2 wird eingehalten', () {
+    final pool = db.helden.where((h) => !h.kommend && h.sterne == 5 && h.kostuemVon == null).take(250).toList();
+    Map<String, int> zaehle(List<Held> t) {
+      final m = <String, int>{};
+      for (final h in t) {
+        m[h.element] = (m[h.element] ?? 0) + 1;
+      }
+      return m;
+    }
+
+    final fest = TeamBuilder(Analyse(db), farbMuster: const [2, 2, 1], farbWunsch: const ['blau', 'rot', null]);
+    for (final m in [Modus.verteidigung, Modus.angriff]) {
+      final v = fest.baue(pool, m);
+      expect(v, isNotEmpty);
+      for (final team in v) {
+        final z = zaehle(team.helden);
+        expect(z['blau'], 2, reason: '$z');
+        expect(z['rot'], 2, reason: '$z');
+        expect(z.length, 3, reason: '$z');
+      }
+    }
+    final frei = TeamBuilder(Analyse(db), farbMuster: const [3, 2]);
+    for (final team in frei.baue(pool, Modus.angriff)) {
+      final z = zaehle(team.helden).values.toList()..sort();
+      expect(z, [2, 3]);
+    }
+    expect(frei.farbFehler(pool.where((h) => h.element == 'gelb').take(4).toList()), 1);
+  });
+
   test('Gegner-Analyse: Chance zwischen 3 und 97 %, Farbvorteil zählt', () {
     final pool = db.helden.where((h) => !h.kommend && h.sterne == 5 && h.kostuemVon == null).take(80).toList();
     final gegner = pool.skip(60).take(5).toList();

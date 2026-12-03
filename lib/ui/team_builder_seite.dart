@@ -61,6 +61,19 @@ class _TeamBuilderSeiteState extends State<TeamBuilderSeite> {
   /// Welche Sterne der Builder benutzen darf
   final Set<int> _sterne = {3, 4, 5};
 
+  /// Farbwahl: Muster (z. B. [2, 2, 1]) und feste Farbe je Gruppe (null = beliebig)
+  List<int>? _farbMuster;
+  List<String?> _farbWunsch = const [];
+
+  static const _muster = <List<int>>[
+    [5],
+    [4, 1],
+    [3, 2],
+    [3, 1, 1],
+    [2, 2, 1],
+    [1, 1, 1, 1, 1],
+  ];
+
   /// Bisher gezeigte Teams – „Neu würfeln“ sucht andere Kombinationen
   final List<Set<String>> _gezeigt = [];
   int _wurf = 0;
@@ -87,6 +100,8 @@ class _TeamBuilderSeiteState extends State<TeamBuilderSeite> {
       Analyse(widget.db),
       kraftVon: p.kraft,
       werteVon: p.werte,
+      farbMuster: _farbMuster,
+      farbWunsch: _farbWunsch,
       truppenInventar: p.truppen,
       zufall: wuerfeln ? math.Random() : null,
       schonGezeigt: wuerfeln ? List.of(_gezeigt) : const [],
@@ -99,7 +114,9 @@ class _TeamBuilderSeiteState extends State<TeamBuilderSeite> {
     if (erg.isEmpty && wuerfeln) {
       _gezeigt.clear();
       final b2 = TeamBuilder(Analyse(widget.db),
-          kraftVon: p.kraft, werteVon: p.werte, truppenInventar: p.truppen, zufall: math.Random(), titan: _modus == Modus.titan ? _titan : null);
+          kraftVon: p.kraft, werteVon: p.werte,
+      farbMuster: _farbMuster,
+      farbWunsch: _farbWunsch, truppenInventar: p.truppen, zufall: math.Random(), titan: _modus == Modus.titan ? _titan : null);
       erg = _modus == Modus.krieg ? b2.krieg(pool) : b2.baue(pool, _modus, titanFarbe: _modus == Modus.titan ? _titan.farbe : null);
     }
     if (!mounted) return;
@@ -170,6 +187,7 @@ class _TeamBuilderSeiteState extends State<TeamBuilderSeite> {
               ]),
             ]),
           ),
+          _farbBereich(t),
           if (_modus == Modus.titan) _titanBereich(t),
           Padding(
             padding: const EdgeInsets.all(16),
@@ -215,7 +233,10 @@ class _TeamBuilderSeiteState extends State<TeamBuilderSeite> {
           if (erg != null && erg.isEmpty)
             Padding(
               padding: const EdgeInsets.all(16),
-              child: Text(tx('Keine Teams gefunden.', 'No teams found.')),
+              child: Text(_farbMuster == null
+                  ? tx('Keine Teams gefunden.', 'No teams found.')
+                  : tx('Keine Teams mit dieser Farbwahl gefunden – dir fehlen genug Helden in diesen Farben. Andere Farben oder „beliebig“ probieren.',
+                      'No teams with this color choice – not enough heroes in these colors. Try other colors or "any".')),
             ),
           if (erg != null)
             for (var i = 0; i < erg.length; i++)
@@ -243,6 +264,74 @@ class _TeamBuilderSeiteState extends State<TeamBuilderSeite> {
             ),
         ],
       ),
+    );
+  }
+
+  Widget _farbBereich(ThemeData t) {
+    final muster = _farbMuster;
+    String musterText(List<int> m) => m.length == 5 ? tx('Regenbogen', 'Rainbow') : (m.length == 1 ? tx('Mono (5)', 'Mono (5)') : m.join('-'));
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text(tx('Farbwahl', 'Colors'), style: t.textTheme.titleSmall),
+        const SizedBox(height: 6),
+        Wrap(spacing: 6, runSpacing: 4, children: [
+          ChoiceChip(
+            label: Text(tx('Egal', 'Any')),
+            selected: muster == null,
+            onSelected: (_) => setState(() {
+              _farbMuster = null;
+              _farbWunsch = const [];
+              _zuruecksetzen();
+            }),
+          ),
+          for (final m in _muster)
+            ChoiceChip(
+              label: Text(musterText(m)),
+              selected: muster != null && muster.join('-') == m.join('-'),
+              onSelected: (_) => setState(() {
+                _farbMuster = m;
+                _farbWunsch = List<String?>.filled(m.length, null);
+                _zuruecksetzen();
+              }),
+            ),
+        ]),
+        if (muster != null && muster.length < 5) ...[
+          const SizedBox(height: 6),
+          for (var i = 0; i < muster.length; i++)
+            Row(children: [
+              SizedBox(width: 36, child: Text('${muster[i]}×', style: t.textTheme.titleSmall)),
+              Expanded(
+                child: DropdownButton<String?>(
+                  isExpanded: true,
+                  value: _farbWunsch[i],
+                  items: [
+                    DropdownMenuItem<String?>(value: null, child: Text(tx('beliebige Farbe', 'any color'))),
+                    for (final f in elementFarben.keys)
+                      // Eine Farbe nur in einer Gruppe
+                      if (_farbWunsch[i] == f || !_farbWunsch.contains(f))
+                        DropdownMenuItem<String?>(
+                          value: f,
+                          child: Row(children: [
+                            CircleAvatar(backgroundColor: elementFarben[f], radius: 7),
+                            const SizedBox(width: 8),
+                            Text(elementName(f)),
+                          ]),
+                        ),
+                  ],
+                  onChanged: (f) => setState(() {
+                    _farbWunsch = [..._farbWunsch]..[i] = f;
+                    _zuruecksetzen();
+                  }),
+                ),
+              ),
+            ]),
+          Text(
+            tx('Ohne feste Farbe sucht die App die besten Farben selbst aus.', 'Without a fixed color the app picks the best colors itself.'),
+            style: t.textTheme.bodySmall,
+          ),
+        ],
+      ]),
     );
   }
 
