@@ -69,7 +69,7 @@ def prefix_lookup(table, hid):
 # ---- Text-Erkennung als Ersatz, falls HeroPlan keine Kategorien hat ----
 TEXT_REGELN = [
     (r"\ball enemies\b", "hit_aoe"), (r"\bthe target and nearby\b", "hit_three"),
-    (r"\bsingle\b|\bthe target\b", "hit_single"),
+    (r"\bsingle\b|\bthe target\b(?! and nearby)", "hit_single"),
     (r"poison", "dot_poison"), (r"\bburn", "dot_burn"), (r"bleed", "dot_bleed"), (r"frost", "dot_frost"),
     (r"water damage", "dot_water"), (r"sand damage", "dot_sand"), (r"curse", "dot_curse"),
     (r"damage over \d+ turns", "dot"),
@@ -91,6 +91,22 @@ TEXT_REGELN = [
     (r"insanity", "insanity"), (r"bypass", "bypass"), (r"never misses", "unmissable"),
     (r"cannot be healed|healing .*-\d+%", "heal_block"),
 ]
+
+
+TREFFER = {"hit_single", "hit_aoe", "hit_three", "hit_spread", "hit_random", "hit_chain", "hit_edges", "extra_attack"}
+
+
+def treffer_aus_text(zeilen_en):
+    """Nur Schadens-Ziele, streng: „damage to all enemies“, „… to the target and nearby“, „… to the target“."""
+    t = " ".join(zeilen_en).lower()
+    out = set()
+    if re.search(r"damage to all enemies", t):
+        out.add("hit_aoe")
+    if re.search(r"damage to the target and nearby", t):
+        out.add("hit_three")
+    if re.search(r"damage to (the|a single) (target|enemy)(?! and nearby)", t):
+        out.add("hit_single")
+    return out
 
 
 def text_effekte(zeilen_en):
@@ -218,6 +234,9 @@ def main():
         if not hat_tags:
             fx |= text_effekte(spezial_en.get("lines") or [])
             statistik["text-erkennung"] += 1
+        elif not fx & TREFFER:
+            # HeroPlan markiert Einzelziel-Schaden nicht – sonst gälten alle Sniper als „kein Schaden“
+            fx |= treffer_aus_text(spezial_en.get("lines") or [])
 
         # Passive -> zusätzliche Effekte und Immunitäten
         schutz = {}

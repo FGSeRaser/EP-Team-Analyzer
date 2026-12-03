@@ -12,6 +12,7 @@ import '../daten/sprache.dart';
 import '../daten/team_builder.dart';
 import '../daten/titan.dart';
 import '../daten/truppen_besitz.dart';
+import '../daten/werte.dart';
 import '../erkennung/screenshot.dart';
 import '../erkennung/titan_text.dart';
 import 'sammlung_scope.dart';
@@ -19,16 +20,27 @@ import 'team_karte.dart';
 import 'widgets.dart';
 
 /// Eigene Helden + ihre Stärke (Spiel-Stärke, sonst berechnet)
-({List<Held> pool, Map<String, int> kraft, List<EigeneTruppe> truppen}) eigenerPool(BuildContext context, Datenbank db) {
+({List<Held> pool, Map<String, int> kraft, Map<String, Stand> werte, List<EigeneTruppe> truppen}) eigenerPool(
+    BuildContext context, Datenbank db) {
   final sammlung = SammlungScope.lesen(context);
   final pool = <Held>[];
   final kraft = <String, int>{};
+  final werte = <String, Stand>{};
   for (final e in sammlung.mitHelden(db)) {
     if (e.key.kommend) continue;
     pool.add(e.key);
-    kraft[e.key.id] = sammlung.staerke(db, e.key, e.value);
+    final k = sammlung.staerke(db, e.key, e.value);
+    kraft[e.key.id] = k;
+    // Leben/Verteidigung/Angriff aus Level, Limit Break und Kostümen;
+    // weicht die Spiel-Stärke ab (Embleme), anteilig hochrechnen
+    var st = sammlung.werte(db, e.key, e.value);
+    if (st.kraft > 0 && (k - st.kraft).abs() > 5) {
+      final f = k / st.kraft;
+      st = Stand((st.angriff * f).round(), (st.verteidigung * f).round(), (st.leben * f).round(), k);
+    }
+    werte[e.key.id] = st;
   }
-  return (pool: pool, kraft: kraft, truppen: sammlung.truppen);
+  return (pool: pool, kraft: kraft, werte: werte, truppen: sammlung.truppen);
 }
 
 class TeamBuilderSeite extends StatefulWidget {
@@ -74,6 +86,7 @@ class _TeamBuilderSeiteState extends State<TeamBuilderSeite> {
     final b = TeamBuilder(
       Analyse(widget.db),
       kraftVon: p.kraft,
+      werteVon: p.werte,
       truppenInventar: p.truppen,
       zufall: wuerfeln ? math.Random() : null,
       schonGezeigt: wuerfeln ? List.of(_gezeigt) : const [],
@@ -86,7 +99,7 @@ class _TeamBuilderSeiteState extends State<TeamBuilderSeite> {
     if (erg.isEmpty && wuerfeln) {
       _gezeigt.clear();
       final b2 = TeamBuilder(Analyse(widget.db),
-          kraftVon: p.kraft, truppenInventar: p.truppen, zufall: math.Random(), titan: _modus == Modus.titan ? _titan : null);
+          kraftVon: p.kraft, werteVon: p.werte, truppenInventar: p.truppen, zufall: math.Random(), titan: _modus == Modus.titan ? _titan : null);
       erg = _modus == Modus.krieg ? b2.krieg(pool) : b2.baue(pool, _modus, titanFarbe: _modus == Modus.titan ? _titan.farbe : null);
     }
     if (!mounted) return;

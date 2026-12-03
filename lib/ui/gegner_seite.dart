@@ -144,7 +144,7 @@ class _GegnerSeiteState extends State<GegnerSeite> {
       for (final e in _stand.entries)
         if (_gegner[e.key] != null) _gegner[e.key]!.id: e.value.kraft(widget.db, _gegner[e.key]!),
     };
-    final b = TeamBuilder(Analyse(widget.db), kraftVon: p.kraft, gegnerKraft: gegnerKraft, truppenInventar: p.truppen);
+    final b = TeamBuilder(Analyse(widget.db), kraftVon: p.kraft, werteVon: p.werte, gegnerKraft: gegnerKraft, truppenInventar: p.truppen);
     final erg = b.baue(p.pool, Modus.gegner, gegner: gegner);
     if (!mounted) return;
     setState(() {

@@ -146,6 +146,23 @@ void main() {
     expect(alle.toSet().length, alle.length); // jeder Held nur einmal
   });
 
+  test('Team-Builder: alte, schwache 5★ fliegen raus, Leben und Verteidigung zählen', () {
+    final pool = db.helden.where((h) => !h.kommend && h.sterne == 5 && h.kostuemVon == null).take(200).toList();
+    final b = TeamBuilder(Analyse(db));
+    final werte = pool.map(b.haltbarkeit).toList()..sort();
+    final median = werte[werte.length ~/ 2];
+    for (final m in [Modus.verteidigung, Modus.angriff]) {
+      final v = b.baue(pool, m).first;
+      final schnitt = v.helden.map(b.haltbarkeit).reduce((x, y) => x + y) / 5;
+      expect(schnitt, greaterThan(median), reason: '$m: ${v.helden.map((h) => h.nameL).join(', ')}');
+      expect(v.helden.every((h) => b.wirkung(h, m) >= 0.5), isTrue, reason: '$m: ${v.helden.map((h) => '${h.nameL} ${b.wirkung(h, m).toStringAsFixed(2)}').join(', ')}');
+    }
+    // Ein kaum gelevelter Held ist schwächer als derselbe Held voll ausgebaut
+    final h = pool.first;
+    final klein = TeamBuilder(Analyse(db), werteVon: {h.id: berechne(5, h.basis, 1, 1, 0)});
+    expect(klein.wirkung(h, Modus.verteidigung), lessThan(b.wirkung(h, Modus.verteidigung)));
+  });
+
   test('Gegner-Analyse: Chance zwischen 3 und 97 %, Farbvorteil zählt', () {
     final pool = db.helden.where((h) => !h.kommend && h.sterne == 5 && h.kostuemVon == null).take(80).toList();
     final gegner = pool.skip(60).take(5).toList();
