@@ -155,7 +155,7 @@ class _NewsSeiteState extends State<NewsSeite> {
                           child: Column(children: [
                             HeldBild(h, groesse: 56),
                             Text(h.nameL, style: t.textTheme.labelSmall, maxLines: 1, overflow: TextOverflow.ellipsis),
-                            Text(h.kommend ? tx('kommt', 'soon') : _kurzDatum(h.datum),
+                            Text(h.kommend ? (h.datum.isEmpty ? tx('kommt', 'soon') : tx('ab ${_kurzDatum(h.datum)}', 'from ${_kurzDatum(h.datum)}')) : _kurzDatum(h.datum),
                                 style: t.textTheme.labelSmall?.copyWith(fontSize: 9, color: h.kommend ? Colors.orange : null)),
                           ]),
                         ),
@@ -220,7 +220,10 @@ class _NewsSeiteState extends State<NewsSeite> {
 
   String _kurzDatum(String iso) {
     final d = DateTime.tryParse(iso);
-    return d == null ? '' : '${d.day.toString().padLeft(2, '0')}.${d.month.toString().padLeft(2, '0')}.';
+    if (d == null) return '';
+    final tm = '${d.day.toString().padLeft(2, '0')}.${d.month.toString().padLeft(2, '0')}.';
+    // anderes Jahr (z. B. Januar) mit Jahreszahl, damit es eindeutig ist
+    return d.year == DateTime.now().year ? tm : '$tm${d.year % 100}';
   }
 
   Widget _hdm(ThemeData t, String titel, List<Held> helden) {
