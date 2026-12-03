@@ -3,7 +3,12 @@
 //
 // Baut aus der eigenen Sammlung die besten 5er-Teams je Spielmodus und schätzt
 // gegen ein Gegnerteam die Gewinnchance. Die Chance ist eine SCHÄTZUNG aus
-// Stärke, Farbvorteil, Kontern und Grundbausteinen – kein Kampfsimulator.
+// Stärke, Farbvorteil, Kontern, Grundbausteinen, Überleben (Ein-Treffer-Check)
+// und einem groben Probekampf – kein echter Kampfsimulator.
+//
+// Realitätscheck (neu): Stärke zählt nur noch bis zu einer Grenze. Wer zu wenig
+// Leben für seinen Platz hat, wird abgewertet; alte Helden mit wenig Fähigkeit
+// kommen nur noch rein, wenn sonst niemand passt.
 
 import 'dart:math' as math;
 
@@ -140,6 +145,243 @@ class TeamBuilder {
   int kraft(Held h) => kraftVon[h.id] ?? h.kraft;
   Map<String, int> rollen(Held h) => _rollenCache.putIfAbsent(h.id, () => a.rollenWerte(h));
 
+  // ------------------------------------------------------------------------
+  // Realitätscheck: Überleben, Aktualität, Probekampf
+  //
+  // Alle Zahlen in diesem Block sind SCHÄTZWERTE, keine Spielwerte aus den
+  // Spieldateien. Zum Feinjustieren reicht es, diese Konstanten zu ändern.
+  // ------------------------------------------------------------------------
+
+  /// Wie viel die Verteidigung zur "Härte" beiträgt (0,5 = bei Verteidigung 1500 um die Hälfte mehr)
+  static const double _defGewicht = 0.5;
+  static const double _defReferenz = 1500;
+
+  /// Grobe Schlagstärke einer Spezialfähigkeit im Verhältnis zum Angriff (je Ziel)
+  static const double _schlagEinzel = 1.6;
+  static const double _schlagDrei = 1.2;
+  static const double _schlagFlaeche = 0.9;
+
+  /// Wie stark der Probekampf die Gewinnchance verschiebt
+  static const double _simGewicht = 1.2;
+
+  /// Maßstab "gute Härte": Schnitt der härtesten Helden im Pool (wird beim Bauen gesetzt)
+  double? _poolHaerte;
+  final Map<String, double> _metaCache = {};
+  final Map<String, int> _steineCache = {};
+
+  /// Wie weit der Held ausgebaut ist: Stärke laut Spiel im Verhältnis zur Max-Stärke
+  double _ausbau(Held h) {
+    final max = h.kraft <= 0 ? 1 : h.kraft;
+    return (kraft(h) / max).clamp(0.55, 1.15).toDouble();
+  }
+
+  double _ausbauGegner(Held g) => (kraftGegner(g) / (g.kraft <= 0 ? 1 : g.kraft)).clamp(0.6, 1.25).toDouble();
+
+  /// Wie viel Schaden der Held wegsteckt: vor allem Leben, dazu etwas Verteidigung
+  double haerte(Held h) {
+    final ab = _ausbau(h);
+    return h.leben * ab * (1 + _defGewicht * (h.verteidigung * ab) / _defReferenz);
+  }
+
+  /// Überleben 0..1 im Vergleich zu guten Helden im Pool (ab ca. 90 % davon = 1)
+  double ueberleben(Held h) {
+    final ref = _poolHaerte ?? 3300.0;
+    final r = haerte(h) / ref;
+    return ((r - 0.55) / 0.35).clamp(0.0, 1.0).toDouble();
+  }
+
+  static double? _alterJahre(Held h) {
+    final d = DateTime.tryParse(h.datum);
+    if (d == null) return null;
+    return DateTime.now().difference(d).inDays / 365.0;
+  }
+
+  /// Wie viel Fähigkeit bringt der Held mit (0..1)? Unabhängig von seinen Werten.
+  /// Alte Helden mit wenig Fähigkeit werden zusätzlich abgewertet.
+  double meta(Held h) => _metaCache.putIfAbsent(h.id, () {
+        final fx = h.effekte;
+        bool hat(List<String> l) => l.any(fx.contains);
+        var w = 0.0;
+        if (hat(_flaeche)) w += 1.0;
+        if (fx.contains('hit_single')) w += 0.8;
+        if (hat(_vertRunter)) w += 0.9;
+        if (hat(_manaKontrolle)) w += 0.8;
+        if (fx.contains('atk_up')) w += 0.8;
+        if (hat(_heilung)) w += 0.7;
+        if (hat(_reinigen)) w += 0.6;
+        if (hat(_bannen)) w += 0.6;
+        if (hat(const ['mana_up', 'mana_gain'])) w += 0.6;
+        if (hat(_schutz)) w += 0.5;
+        if (hat(const ['taunt', 'mimic', 'counter'])) w += 0.4;
+        if (hat(const ['revive', 'self_revive'])) w += 0.7;
+        if (hat(const ['crit_up', 'elem_dmg_up'])) w += 0.4;
+        if (fx.any((e) => e.startsWith('dot'))) w += 0.5;
+        if (fx.contains('self_debuff')) w -= 0.3;
+        var f = (w / 2.2).clamp(0.0, 1.0).toDouble();
+        final alter = _alterJahre(h);
+        if (alter != null && alter > 3 && f < 0.4) f *= 0.7;
+        return (0.75 * f + 0.25 * tempoWert(h.tempoId)).clamp(0.0, 1.0).toDouble();
+      });
+
+  /// Hält das Team etwas aus? Zu viele "Glaskanonen" und schwache Tanks geben Abzug.
+  ({double wert, List<String> gut, List<String> schlecht}) ueberlebenCheck(List<Held> t, Modus m) {
+    final gut = <String>[], schlecht = <String>[];
+    if (t.isEmpty) return (wert: 0.0, gut: gut, schlecht: schlecht);
+    final u = {for (final h in t) h: ueberleben(h)};
+    var wert = u.values.reduce((x, y) => x + y) / t.length;
+    final erlaubt = m == Modus.verteidigung ? 1 : 2;
+    final glas = t.where((h) => u[h]! < 0.35).toList();
+    if (glas.length > erlaubt) {
+      wert -= 0.18 * (glas.length - erlaubt);
+      schlecht.add(tx('${glas.map((h) => h.nameL).join(', ')}: zu wenig Leben für diese Rolle – fallen schnell',
+          '${glas.map((h) => h.nameL).join(', ')}: too little health for this role – fall quickly'));
+    }
+    final schwacheTanks = t.where((h) => hauptRolle(h) == 'tank' && u[h]! < 0.5).toList();
+    if (schwacheTanks.isNotEmpty) {
+      wert -= 0.12;
+      schlecht.add(tx('Tank ${schwacheTanks.first.nameL} hält für diesen Platz zu wenig aus',
+          'Tank ${schwacheTanks.first.nameL} cannot take enough for this spot'));
+    }
+    if (glas.isEmpty && schwacheTanks.isEmpty && wert >= 0.8) {
+      gut.add(tx('Alle Helden halten solide etwas aus', 'All heroes can take a solid beating'));
+    }
+    return (wert: wert.clamp(0.0, 1.0).toDouble(), gut: gut, schlecht: schlecht);
+  }
+
+  // ---------- Gegner: Ein-Treffer-Check und Probekampf ----------
+
+  double _schlagFaktor(Held g) {
+    final fx = g.effekte;
+    if (fx.contains('hit_single')) return _schlagEinzel;
+    if (fx.contains('hit_three')) return _schlagDrei;
+    if (fx.contains('hit_aoe')) return _schlagFlaeche;
+    return 0;
+  }
+
+  static double _farbMal(String von, String ziel) {
+    final v = farbVorteil(von, ziel);
+    return v > 0 ? 1.3 : (v < 0 ? 0.75 : 1.0);
+  }
+
+  /// Wer aus dem eigenen Team könnte durch EINEN Spezialtreffer eines Gegners fallen?
+  List<({Held ziel, Held von})> _einTreffer(List<Held> t, List<Held> gegner) {
+    final out = <({Held ziel, Held von})>[];
+    for (final h in t) {
+      final ab = _ausbau(h);
+      final hp = h.leben * ab;
+      final schutz = 1 + _defGewicht * (h.verteidigung * ab) / _defReferenz;
+      Held? killer;
+      var meist = 0.0;
+      for (final g in gegner) {
+        final f = _schlagFaktor(g);
+        if (f == 0) continue;
+        final schlag = g.angriff * _ausbauGegner(g) * f * _farbMal(g.element, h.element) / schutz;
+        if (schlag >= hp * 0.95 && schlag > meist) {
+          meist = schlag;
+          killer = g;
+        }
+      }
+      if (killer != null) out.add((ziel: h, von: killer));
+    }
+    return out;
+  }
+
+  /// Steine bis zur Spezialfähigkeit (aus den Truppendaten, sonst grobe Standardwerte)
+  double _zyklus(Held h) {
+    final z = _steineCache.putIfAbsent(h.id, () {
+      final s = truppenVon(db).steine(h, 0);
+      if (s != null) return s;
+      return switch (h.tempoId) {
+        'very_fast' => 6,
+        'fast' => 8,
+        'average' => 9,
+        'slow' => 10,
+        'very_slow' => 12,
+        _ => 9,
+      };
+    });
+    return (z < 4 ? 4 : z).toDouble();
+  }
+
+  /// Ein Held zündet seine Spezialfähigkeit (stark vereinfacht)
+  void _zuenden(_Kaempfer k, List<_Kaempfer> mein, List<_Kaempfer> feind) {
+    final fx = k.h.effekte;
+    final lebende = feind.where((x) => x.lebt).toList();
+    if (lebende.isEmpty) return;
+    double mal(_Kaempfer z) => _farbMal(k.h.element, z.h.element) / (1 + _defGewicht * z.def / _defReferenz);
+    void treffe(_Kaempfer z, double faktor) => z.hp -= k.atk * faktor * mal(z);
+
+    if (fx.any(_vertRunter.contains)) {
+      for (final z in lebende) {
+        z.def = math.max(z.def * 0.85, z.def0 * 0.6);
+      }
+    }
+    if (fx.contains('atk_up')) {
+      for (final x in mein) {
+        if (x.lebt) x.atk = math.min(x.atk * 1.1, x.atk0 * 1.3);
+      }
+    }
+    if (fx.any(_heilung.contains)) {
+      for (final x in mein) {
+        if (x.lebt) x.hp = math.min(x.maxHp, x.hp + 0.18 * x.maxHp);
+      }
+    }
+    final spott = lebende.where((z) => z.h.effekte.contains('taunt')).toList();
+    if (fx.contains('hit_aoe')) {
+      for (final z in lebende) {
+        treffe(z, _schlagFlaeche);
+      }
+    } else if (fx.contains('hit_three')) {
+      for (final z in lebende.take(3)) {
+        treffe(z, _schlagDrei);
+      }
+    } else if (fx.contains('hit_single')) {
+      if (spott.isNotEmpty) {
+        treffe(spott.first, _schlagEinzel);
+      } else {
+        // Ziel unbekannt: der Schaden verteilt sich im Schnitt auf alle
+        for (final z in lebende) {
+          treffe(z, _schlagEinzel / lebende.length);
+        }
+      }
+    } else if (fx.any(_treffer.contains)) {
+      for (final z in lebende) {
+        treffe(z, 1.0 / lebende.length);
+      }
+    }
+  }
+
+  /// Grober Probekampf über höchstens 14 Züge. Liefert, wie viel Leben beiden bleibt (Unterschied -1..1).
+  /// Berücksichtigt Angriff, Leben, Verteidigung, Farbe, Mana-Tempo, Heilung, Spott und Buffs –
+  /// aber keine Truppen, Embleme oder Steine-Glück. Nur eine Tendenz, kein Ergebnis.
+  ({double marge, List<String> tote}) _simuliere(List<Held> eigene, List<Held> gegner) {
+    if (eigene.isEmpty || gegner.isEmpty) return (marge: 0.0, tote: const <String>[]);
+    final a = [for (final h in eigene) _Kaempfer(h, _ausbau(h), _zyklus(h))];
+    final b = [for (final g in gegner) _Kaempfer(g, _ausbauGegner(g), _zyklus(g))];
+    for (var zug = 1; zug <= 14; zug++) {
+      for (var seite = 0; seite < 2; seite++) {
+        final mein = seite == 0 ? a : b;
+        final feind = seite == 0 ? b : a;
+        for (final k in mein) {
+          if (!k.lebt) continue;
+          k.fortschritt += 3.0 / k.zyklus;
+          if (k.fortschritt < 1) continue;
+          k.fortschritt -= 1;
+          _zuenden(k, mein, feind);
+        }
+      }
+      if (!a.any((k) => k.lebt) || !b.any((k) => k.lebt)) break;
+    }
+    double anteil(List<_Kaempfer> l) {
+      final max = l.fold<double>(0, (sum, k) => sum + k.maxHp);
+      final rest = l.fold<double>(0, (sum, k) => sum + (k.hp > 0 ? k.hp : 0));
+      return max <= 0 ? 0 : rest / max;
+    }
+
+    final marge = (anteil(a) - anteil(b)).clamp(-1.0, 1.0).toDouble();
+    return (marge: marge, tote: [for (final k in a) if (!k.lebt) k.h.nameL]);
+  }
+
   static bool _hat(List<Held> t, List<String> fx) => t.any((h) => fx.any(h.effekte.contains));
 
   static const _heilung = ['heal', 'heal_ot', 'health_boost', 'lifesteal'];
@@ -202,8 +444,10 @@ class TeamBuilder {
         ..sort((x, y) => tempoWert(y.tempoId).compareTo(tempoWert(x.tempoId)));
       if (auf.key == 'tank' && t.isNotEmpty) {
         // Tank: Verteidigungseffekte plus viel Leben/Verteidigung
-        final bester = t.reduce((x, y) => (rollen(x)['tank'] ?? 0) >= (rollen(y)['tank'] ?? 0) ? x : y);
-        wert += auf.gewicht * ((rollen(bester)['tank'] ?? 0) / 100).clamp(0.0, 1.0);
+        // Der Tank muss auch wirklich etwas aushalten – sonst zählt seine Rolle nur teilweise
+        double tankWert(Held h) => (rollen(h)['tank'] ?? 0) * (0.4 + 0.6 * ueberleben(h));
+        final bester = t.reduce((x, y) => tankWert(x) >= tankWert(y) ? x : y);
+        wert += auf.gewicht * (tankWert(bester) / 100).clamp(0.0, 1.0);
         zuordnung.putIfAbsent(bester.id, () => []).add(auf.name);
         continue;
       }
@@ -222,7 +466,12 @@ class TeamBuilder {
   double teamWert(List<Held> t, Modus m, {String? titanFarbe, List<Held> gegner = const []}) {
     if (t.isEmpty) return 0;
     if (m == Modus.gegner && gegner.isNotEmpty) {
-      return _logit(t, gegner) + 0.5 * _aufgabenAnteil(t, Modus.angriff) + 0.1 * _kraftAnteil(t);
+      final metaG = t.map(meta).reduce((x, y) => x + y) / t.length;
+      return _logit(t, gegner) +
+          0.5 * _aufgabenAnteil(t, Modus.angriff) +
+          0.1 * _kraftAnteil(t) +
+          0.4 * ueberlebenCheck(t, Modus.angriff).wert +
+          0.2 * metaG;
     }
     final aufgabe = _aufgabenAnteil(t, m);
     final kraftA = _kraftAnteil(t);
@@ -254,8 +503,11 @@ class TeamBuilder {
     }
     extra += familien.values.where((n) => n >= 2).length * 0.02;
 
-    // Aufgaben zuerst, Stärke nur nachrangig
-    return 0.60 * aufgabe + 0.25 * kraftA + 0.15 * tempo + extra;
+    // Aufgaben zuerst; Stärke nur nachrangig und nur bis zu einer Grenze.
+    // Überleben und Fähigkeit zählen eigens, damit reine Zahlen-Helden nicht gewinnen.
+    final ueb = ueberlebenCheck(t, m).wert;
+    final metaA = t.map(meta).reduce((x, y) => x + y) / t.length;
+    return 0.45 * aufgabe + 0.12 * kraftA + 0.13 * tempo + 0.20 * ueb + 0.10 * metaA + extra;
   }
 
   /// Hauptrolle eines Helden – daran sieht man, ob ein Team ausgewogen ist
@@ -645,7 +897,9 @@ class TeamBuilder {
   double _kraftAnteil(List<Held> t) {
     final schnitt = t.map(kraft).reduce((x, y) => x + y) / t.length;
     final bezug = _poolSpitze ?? 1500;
-    return (schnitt / bezug).clamp(0.0, 1.1).toDouble();
+    final r = (schnitt / bezug).clamp(0.0, 1.1).toDouble();
+    // Sättigung: ab ca. 85 % der Pool-Spitze bringt mehr Stärke nur noch wenig
+    return r <= 0.85 ? r : 0.85 + (r - 0.85) * 0.3;
   }
 
   double? _poolSpitze;
@@ -659,7 +913,7 @@ class TeamBuilder {
     final eigene = t.map(kraft).reduce((x, y) => x + y) / t.length;
     final fremde = gegner.map(kraftGegner).reduce((x, y) => x + y) / gegner.length;
     final verhaeltnis = fremde <= 0 ? 1.0 : eigene / fremde;
-    l += 4 * math.log(verhaeltnis.clamp(0.5, 2.0));
+    l += 3 * math.log(verhaeltnis.clamp(0.5, 2.0));
     if (verhaeltnis > 1.05) gruende?.add(tx('Stärker als der Gegner (${(verhaeltnis * 100 - 100).round()} %)', 'Stronger than the enemy (${(verhaeltnis * 100 - 100).round()}%)'));
     if (verhaeltnis < 0.95) probleme?.add(tx('Schwächer als der Gegner (${(100 - verhaeltnis * 100).round()} %)', 'Weaker than the enemy (${(100 - verhaeltnis * 100).round()}%)'));
 
@@ -718,7 +972,25 @@ class TeamBuilder {
       probleme?.add(tx('Der Gegner hebelt $ausgehebelt eurer Effekte aus (z. B. durch Bannen)', 'The enemy negates $ausgehebelt of your effects (e.g. by dispelling)'));
     }
 
-    // 5) Grundbausteine
+    // 5) Ein-Treffer-Check: wer kippt durch einen Spezialtreffer sofort um?
+    final fallen = _einTreffer(t, gegner);
+    l -= 0.3 * math.min(fallen.length, 3);
+    for (final e in fallen.take(3)) {
+      probleme?.add(tx('${e.ziel.nameL} fällt vermutlich schon durch ${e.von.nameL} in einem Treffer',
+          '${e.ziel.nameL} may fall to a single hit from ${e.von.nameL}'));
+    }
+
+    // 6) Probekampf (grobe Tendenz)
+    final sim = _simuliere(t, gegner);
+    l += _simGewicht * sim.marge;
+    if (sim.marge >= 0.35) {
+      gruende?.add(tx('Im Probekampf (grobe Schätzung) bleibt viel Leben übrig', 'In the practice fight (rough estimate) a lot of health is left'));
+    } else if (sim.marge <= -0.2) {
+      probleme?.add(tx('Im Probekampf (grobe Schätzung) verliert das Team${sim.tote.isEmpty ? '' : ' – zuerst fallen ${sim.tote.take(3).join(', ')}'}',
+          'In the practice fight (rough estimate) the team loses${sim.tote.isEmpty ? '' : ' – first to fall: ${sim.tote.take(3).join(', ')}'}'));
+    }
+
+    // 7) Grundbausteine
     if (!_hat(t, _heilung)) {
       l -= 0.3;
       probleme?.add(tx('Keine Heilung im Team', 'No healing in the team'));
@@ -763,6 +1035,9 @@ class TeamBuilder {
       for (final e in bericht.bausteine.entries) {
         if (!e.value) schlecht.add(tx('Fehlt: ${_bausteinName(e.key)}', 'Missing: ${_bausteinName(e.key)}'));
       }
+      final ueb = ueberlebenCheck(t, m);
+      gut.addAll(ueb.gut);
+      schlecht.addAll(ueb.schlecht);
       if (m == Modus.titan && titanFarbe != null) {
         final vorteil = t.where((h) => farbVorteil(h.element, titanFarbe) == 1).length;
         (vorteil >= 3 ? gut : schlecht).add(tx('$vorteil von ${t.length} Helden mit Farbvorteil gegen den Titan',
@@ -770,6 +1045,13 @@ class TeamBuilder {
         final te = _titanExtra(t);
         gut.addAll(te.gut);
         schlecht.addAll(te.schlecht);
+      }
+    }
+    for (final h in t) {
+      final alter = _alterJahre(h);
+      if (alter != null && alter > 3 && meta(h) < 0.3) {
+        schlecht.add(tx('${h.nameL}: älterer Held mit wenig Fähigkeit – steht hier vor allem wegen der Werte',
+            '${h.nameL}: older hero with little ability – picked mostly for the stats'));
       }
     }
     final fuerAufgaben = m == Modus.gegner ? Modus.angriff : m;
@@ -808,7 +1090,8 @@ class TeamBuilder {
   List<Held> aufstellen(List<Held> t) {
     if (t.length < 5) return t;
     final rest = [...t];
-    rest.sort((x, y) => (rollen(y)['tank'] ?? 0).compareTo(rollen(x)['tank'] ?? 0));
+    double tankWert(Held h) => (rollen(h)['tank'] ?? 0) * (0.4 + 0.6 * ueberleben(h));
+    rest.sort((x, y) => tankWert(y).compareTo(tankWert(x)));
     final tank = rest.removeAt(0);
     rest.sort((x, y) => (rollen(y)['flanke'] ?? 0).compareTo(rollen(x)['flanke'] ?? 0));
     return [rest[0], rest[2], tank, rest[3], rest[1]];
@@ -879,13 +1162,26 @@ class TeamBuilder {
   }
 
   List<Held> _vorauswahl(List<Held> pool, Modus m, {String? titanFarbe, List<Held> gegner = const []}) {
-    // Pro Basis-Held nur die stärkste Variante (Kostüm oder nicht) – man kann ja nur eine benutzen
+    // Pro Basis-Held nur die stärkste Variante (Kostüm oder nicht) – man kann ja nur eine benutzen.
+    // Helden, deren Fähigkeit im Spiel noch ein Platzhalter ist, bleiben draußen.
     final bester = <String, Held>{};
     for (final h in pool) {
+      if (h.unvollstaendig) continue;
       final alt = bester[h.basisId];
       if (alt == null || kraft(h) > kraft(alt)) bester[h.basisId] = h;
     }
     final liste = bester.values.toList();
+    if (liste.isEmpty) return const [];
+
+    // Maßstäbe aus dem eigenen Pool: Stärke der Spitze und Härte guter Helden
+    final staerken = liste.map(kraft).toList()..sort((x, y) => y.compareTo(x));
+    final top = staerken.take(5).toList();
+    _poolSpitze = top.reduce((x, y) => x + y) / top.length;
+    final haerten = liste.map(haerte).toList()..sort((x, y) => y.compareTo(x));
+    final n = math.min(15, math.max(3, (liste.length * 0.4).ceil()));
+    final hartTop = haerten.take(n).toList();
+    _poolHaerte = hartTop.reduce((x, y) => x + y) / hartTop.length;
+
     double einzel(Held h) {
       final r = rollen(h);
       final rolle = switch (m) {
@@ -893,7 +1189,12 @@ class TeamBuilder {
         Modus.titan => r['angreifer'] ?? 0,
         _ => [r['angreifer'] ?? 0, r['heiler'] ?? 0, r['konter'] ?? 0].reduce(math.max),
       };
-      var w = kraft(h) / 1500 + rolle / 100;
+      // Stärke zählt nur bis zur Pool-Spitze; Fähigkeit und Überleben zählen eigens
+      final staerke = (kraft(h) / (_poolSpitze ?? 1500)).clamp(0.0, 1.0).toDouble();
+      final wKraft = m == Modus.titan ? 0.35 : 0.30;
+      final wUeb = m == Modus.titan ? 0.10 : 0.20;
+      final wMeta = 1.0 - wKraft - 0.25 - wUeb;
+      var w = 1.5 * (wKraft * staerke + 0.25 * (rolle / 100) + wMeta * meta(h) + wUeb * ueberleben(h));
       if (m == Modus.titan && titanFarbe != null) w += 0.6 * farbVorteil(h.element, titanFarbe);
       if (m == Modus.gegner && gegner.isNotEmpty) {
         final tank = gegner.length >= 3 ? gegner[2] : gegner.first;
@@ -905,17 +1206,13 @@ class TeamBuilder {
 
     final bewertet = {for (final h in liste) h: einzel(h)};
     liste.sort((x, y) => bewertet[y]!.compareTo(bewertet[x]!));
-    _poolSpitze = () {
-      final k = liste.map(kraft).toList()..sort((x, y) => y.compareTo(x));
-      final top = k.take(5).toList();
-      return top.isEmpty ? 1500.0 : top.reduce((x, y) => x + y) / top.length;
-    }();
     // Die 30 besten insgesamt plus je Aufgabe die 6 besten Anbieter – so fehlt kein Spezialist
     final auswahl = <Held>{...liste.take(30)};
     final fuerAufgaben = m == Modus.gegner ? Modus.angriff : m;
     for (final auf in aufgaben(fuerAufgaben)) {
+      double wertung(Held h) => kraft(h) * tempoWert(h.tempoId) * (0.6 + 0.4 * ueberleben(h)) * (0.6 + 0.4 * meta(h));
       final anbieter = liste.where((h) => auf.effekte.any(h.effekte.contains)).toList()
-        ..sort((x, y) => (kraft(y) * tempoWert(y.tempoId)).compareTo(kraft(x) * tempoWert(x.tempoId)));
+        ..sort((x, y) => wertung(y).compareTo(wertung(x)));
       auswahl.addAll(anbieter.take(6));
     }
     final out = auswahl.toList()..sort((x, y) => bewertet[y]!.compareTo(bewertet[x]!));
@@ -967,4 +1264,27 @@ class Aufgabe {
   final double gewicht;
   final int anzahl; // wie viele Helden für diese Aufgabe sinnvoll sind
   const Aufgabe(this.key, this.name, this.effekte, this.gewicht, this.anzahl);
+}
+
+/// Ein Held im Probekampf (nur für die Simulation in [TeamBuilder])
+class _Kaempfer {
+  final Held h;
+  final double maxHp;
+  final double atk0;
+  final double def0;
+  final double zyklus;
+  double hp;
+  double atk;
+  double def;
+  double fortschritt = 0;
+
+  _Kaempfer(this.h, double ausbau, this.zyklus)
+      : maxHp = h.leben * ausbau,
+        atk0 = h.angriff * ausbau,
+        def0 = h.verteidigung * ausbau,
+        hp = h.leben * ausbau,
+        atk = h.angriff * ausbau,
+        def = h.verteidigung * ausbau;
+
+  bool get lebt => hp > 0;
 }
