@@ -259,12 +259,12 @@ class Held {
       tempoEn: (j['spe'] ?? '') as String,
       spezialNameEn: (j['skne'] ?? '') as String,
       spezialEn: List<String>.from(j['ske'] as List? ?? const []),
-      aetherEn: (j['aee'] ?? '') as String,
+      aetherEn: _textAus(j['aee']),
       kostuemTabelle: [
         for (final e in (j['cb'] as List? ?? const [])) [for (final v in e as List) (v as num).toInt()],
       ],
       kostuemStufen: (j['cs'] as num?)?.toInt() ?? 4,
-      aether: (j['ae'] ?? '') as String,
+      aether: _textAus(j['ae']),
     );
   }
 }
@@ -317,6 +317,21 @@ class Datenbank {
     return helden.where((x) => x.basisId == basis).toList()
       ..sort((a, b) => (a.kostuemTyp ?? '').compareTo(b.kostuemTyp ?? ''));
   }
+}
+
+/// Text aus einem Datenfeld: entweder ein String oder ein Objekt {name, description}
+/// (so liefert der Daten-Workflow die Äther-Kraft seit Dezember 2026).
+String _textAus(dynamic v) {
+  if (v == null) return '';
+  if (v is String) return v;
+  if (v is Map) {
+    final name = (v['name'] ?? '').toString().trim();
+    final text = (v['description'] ?? v['text'] ?? '').toString().trim();
+    if (name.isEmpty) return text;
+    if (text.isEmpty) return name;
+    return '$name: $text';
+  }
+  return v.toString();
 }
 
 bool _nochNichtDa(String datum) {
