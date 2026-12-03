@@ -5,7 +5,9 @@ import 'package:flutter/material.dart';
 
 import '../daten/datenbank.dart';
 import '../daten/sprache.dart';
+import 'ausbau_seite.dart';
 import 'effekte_seite.dart';
+import 'meine_teams_seite.dart';
 import 'chat_tool_seite.dart';
 import 'gegner_seite.dart';
 import 'held_analyse_seite.dart';
@@ -78,6 +80,27 @@ class TeamsBereich extends StatelessWidget {
           tx('Beste Teams aus deinen Helden für Verteidigung, Angriff, Krieg und Titan.',
               'Best teams from your heroes for defense, attack, war and titans.'),
           () => TeamBuilderSeite(db: db),
+        ),
+        _Eintrag(
+          Icons.bookmarks,
+          tx('Meine Teams', 'My teams'),
+          tx('Gespeicherte Teams ändern, Helden tauschen oder neue Helden einplanen. Warnt bei doppelten Helden im Krieg.',
+              'Edit saved teams, swap heroes or plan new ones. Warns about duplicate heroes in war.'),
+          () => MeineTeamsSeite(db: db),
+        ),
+        _Eintrag(
+          Icons.trending_up,
+          tx('Ausbau-Planer', 'Upgrade planner'),
+          tx('Wen solltest du als Nächstes leveln? Mit Aufstiegen, Materialien und was es deinen Teams bringt.',
+              'Who to level next? With ascensions, materials and what it brings your teams.'),
+          () => AusbauSeite(db: db),
+        ),
+        _Eintrag(
+          Icons.military_tech,
+          tx('Embleme verteilen', 'Assign emblems'),
+          tx('Je Klasse: wer Embleme zuerst bekommt und welcher Talentweg passt.',
+              'Per class: who gets emblems first and which talent path fits.'),
+          () => EmblemeSeite(db: db),
         ),
         _Eintrag(
           Icons.psychology,

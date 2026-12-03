@@ -4,6 +4,9 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:ep_team_analyzer/daten/ausbau.dart';
+import 'package:ep_team_analyzer/daten/meine_teams.dart';
 import 'package:ep_team_analyzer/daten/analyse.dart';
 import 'package:ep_team_analyzer/daten/datenbank.dart';
 import 'package:ep_team_analyzer/daten/namen_suche.dart';
@@ -190,6 +193,39 @@ void main() {
       expect(z, [2, 3]);
     }
     expect(frei.farbFehler(pool.where((h) => h.element == 'gelb').take(4).toList()), 1);
+  });
+
+  test('Ausbau-Planer und Embleme rechnen mit gespeicherten Teams und geplanten Helden', () async {
+    SharedPreferences.setMockInitialValues({});
+    final sammlung = Sammlung();
+    final helden = db.helden.where((h) => !h.kommend && h.sterne == 5 && h.kostuemVon == null).take(40).toList();
+    await sammlung.hinzufuegen(helden);
+    // ein Held kaum gelevelt
+    final schwach = helden[3];
+    await sammlung.aktualisieren(Besitz(id: schwach.id, stufe: 1, level: 1));
+    final geplant = db.helden.firstWhere((h) => !h.kommend && h.sterne == 5 && h.kostuemVon == null && !sammlung.hat(h.id));
+    await sammlung.teamSpeichern(GespeichertesTeam(
+      id: 't1',
+      name: 'Test',
+      zweck: 'verteidigung',
+      helden: [helden[0].id, helden[1].id, schwach.id, geplant.id, helden[2].id],
+    ));
+    final plan = AusbauPlaner(db, sammlung).berechnen();
+    expect(plan.vorschlaege.map((v) => v.held.id), contains(schwach.id));
+    final v = plan.vorschlaege.firstWhere((v) => v.held.id == schwach.id);
+    expect(v.werteZiel.leben, greaterThan(v.werteJetzt.leben));
+    expect(v.gruende.any((g) => g.contains('Test')), isTrue, reason: v.gruende.join(' | '));
+    expect(plan.fehlend.map((f) => f.held.id), contains(geplant.id));
+    final emb = EmblemPlaner(db, sammlung).berechnen();
+    expect(emb.values.expand((l) => l).map((e) => e.held.id), contains(helden[0].id));
+    // Team ändern -> Empfehlung ändert sich mit
+    await sammlung.teamEntfernen('t1');
+    expect(AusbauPlaner(db, sammlung).berechnen().fehlend, isEmpty);
+    // Speichern/Laden
+    final j = sammlung.exportieren();
+    final s2 = Sammlung();
+    await s2.importieren(j, ersetzen: true);
+    expect(s2.anzahlVerschiedene, sammlung.anzahlVerschiedene);
   });
 
   test('Gegner-Analyse: Chance zwischen 3 und 97 %, Farbvorteil zählt', () {

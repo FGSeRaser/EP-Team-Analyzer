@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 
 import '../daten/analyse.dart';
+import '../daten/ausbau.dart';
 import '../daten/datenbank.dart';
 import '../daten/sprache.dart';
 import '../daten/team_builder.dart';
@@ -21,27 +22,8 @@ import 'widgets.dart';
 
 /// Eigene Helden + ihre Stärke (Spiel-Stärke, sonst berechnet)
 ({List<Held> pool, Map<String, int> kraft, Map<String, Stand> werte, List<EigeneTruppe> truppen}) eigenerPool(
-    BuildContext context, Datenbank db) {
-  final sammlung = SammlungScope.lesen(context);
-  final pool = <Held>[];
-  final kraft = <String, int>{};
-  final werte = <String, Stand>{};
-  for (final e in sammlung.mitHelden(db)) {
-    if (e.key.kommend) continue;
-    pool.add(e.key);
-    final k = sammlung.staerke(db, e.key, e.value);
-    kraft[e.key.id] = k;
-    // Leben/Verteidigung/Angriff aus Level, Limit Break und Kostümen;
-    // weicht die Spiel-Stärke ab (Embleme), anteilig hochrechnen
-    var st = sammlung.werte(db, e.key, e.value);
-    if (st.kraft > 0 && (k - st.kraft).abs() > 5) {
-      final f = k / st.kraft;
-      st = Stand((st.angriff * f).round(), (st.verteidigung * f).round(), (st.leben * f).round(), k);
-    }
-    werte[e.key.id] = st;
-  }
-  return (pool: pool, kraft: kraft, werte: werte, truppen: sammlung.truppen);
-}
+        BuildContext context, Datenbank db) =>
+    poolAusSammlung(SammlungScope.lesen(context), db);
 
 class TeamBuilderSeite extends StatefulWidget {
   final Datenbank db;
@@ -247,6 +229,7 @@ class _TeamBuilderSeiteState extends State<TeamBuilderSeite> {
                     ? tx('Kriegsteam ${i + 1}', 'War team ${i + 1}')
                     : (i == 0 ? tx('Bestes Team', 'Best team') : tx('Alternative $i', 'Alternative $i')),
                 positionen: _modus == Modus.verteidigung,
+                modus: _modus,
               ),
           if (erg != null && erg.isNotEmpty)
             Padding(

@@ -7,6 +7,7 @@ import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'datenbank.dart';
+import 'meine_teams.dart';
 import 'truppen_besitz.dart';
 import 'werte.dart';
 
@@ -128,6 +129,28 @@ class Sammlung extends ChangeNotifier {
     await _speichern();
     notifyListeners();
   }
+
+  /// Gespeicherte Teams (neueste zuerst)
+  final List<GespeichertesTeam> _teams = [];
+  List<GespeichertesTeam> get teams => List.unmodifiable(_teams..sort((a, b) => b.geaendert.compareTo(a.geaendert)));
+
+  Future<void> teamSpeichern(GespeichertesTeam t) async {
+    t.geaendert = DateTime.now().millisecondsSinceEpoch;
+    _teams.removeWhere((x) => x.id == t.id);
+    _teams.add(t);
+    await _speichern();
+    notifyListeners();
+  }
+
+  Future<void> teamEntfernen(String id) async {
+    _teams.removeWhere((x) => x.id == id);
+    await _speichern();
+    notifyListeners();
+  }
+
+  /// In welchen gespeicherten Teams steckt der Held (oder eine Variante/ein Kostüm von ihm)?
+  List<GespeichertesTeam> teamsMit(Datenbank db, Held h) =>
+      [for (final t in teams) if (t.heldIds.any((id) => (db.nachId[id]?.basisId ?? id) == h.basisId)) t];
 
   Iterable<Besitz> get alle => _helden.values;
   int get anzahlVerschiedene => _helden.length;
@@ -283,6 +306,7 @@ class Sammlung extends ChangeNotifier {
     _helden.clear();
     _kostueme.clear();
     _truppen.clear();
+    _teams.clear();
     await _speichern();
     notifyListeners();
   }
@@ -293,6 +317,7 @@ class Sammlung extends ChangeNotifier {
         'helden': [for (final b in _helden.values) b.toJson()],
         if (_kostueme.isNotEmpty) 'kostueme': _kostueme,
         if (_truppen.isNotEmpty) 'truppen': [for (final t in _truppen) t.toJson()],
+        if (_teams.isNotEmpty) 'teams': [for (final t in _teams) t.toJson()],
       });
 
   /// Liefert die Anzahl importierter Helden
@@ -310,6 +335,14 @@ class Sammlung extends ChangeNotifier {
       _helden.clear();
       _kostueme.clear();
       _truppen.clear();
+      _teams.clear();
+    }
+    if (j is Map && j['teams'] is List) {
+      for (final x in j['teams'] as List) {
+        final t = GespeichertesTeam.ausJson(Map<String, dynamic>.from(x as Map));
+        _teams.removeWhere((y) => y.id == t.id);
+        _teams.add(t);
+      }
     }
     if (j is Map && j['truppen'] is List) {
       for (final x in j['truppen'] as List) {

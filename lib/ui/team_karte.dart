@@ -25,7 +25,10 @@ class TeamKarte extends StatelessWidget {
   final TeamVorschlag v;
   final String titel;
   final bool positionen;
-  const TeamKarte({super.key, required this.db, required this.v, required this.titel, this.positionen = false});
+
+  /// Wofür das Team gebaut wurde (Vorschlag beim Speichern)
+  final Modus? modus;
+  const TeamKarte({super.key, required this.db, required this.v, required this.titel, this.positionen = false, this.modus});
 
   static List<String> get _pos => [
         tx('Flanke', 'Flank'),
@@ -163,11 +166,11 @@ class TeamKarte extends StatelessWidget {
           Align(
             alignment: Alignment.centerRight,
             child: TextButton.icon(
-              icon: const Icon(Icons.open_in_new, size: 18),
-              label: Text(tx('Im Team-Check öffnen', 'Open in team check')),
+              icon: const Icon(Icons.save_alt, size: 18),
+              label: Text(tx('Öffnen & speichern', 'Open & save')),
               onPressed: () => Navigator.push(
                 context,
-                MaterialPageRoute(builder: (_) => TeamCheck(db: db, start: v.helden, startTruppen: v.truppen)),
+                MaterialPageRoute(builder: (_) => TeamCheck(db: db, start: v.helden, startTruppen: v.truppen, zweck: modus)),
               ),
             ),
           ),

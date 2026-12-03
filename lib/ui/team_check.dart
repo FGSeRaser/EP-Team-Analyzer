@@ -9,6 +9,7 @@ import '../daten/truppen.dart';
 import '../daten/truppen_besitz.dart';
 import '../daten/datenbank.dart';
 import '../daten/gegner_stand.dart';
+import '../daten/meine_teams.dart';
 import '../daten/sammlung.dart';
 import '../daten/sprache.dart';
 import 'gegner_held_sheet.dart';
@@ -26,7 +27,14 @@ class TeamCheck extends StatefulWidget {
 
   /// Optional: Truppen je Held-ID (z. B. aus dem Team-Builder)
   final Map<String, EigeneTruppe> startTruppen;
-  const TeamCheck({super.key, required this.db, this.start = const [], this.startTruppen = const {}});
+
+  /// Gespeichertes Team, das hier bearbeitet wird (Änderungen werden dorthin gespeichert)
+  final GespeichertesTeam? team;
+
+  /// Vorschlag für den Zweck beim Speichern (z. B. aus dem Team-Builder)
+  final Modus? zweck;
+  const TeamCheck(
+      {super.key, required this.db, this.start = const [], this.startTruppen = const {}, this.team, this.zweck});
 
   @override
   State<TeamCheck> createState() => _TeamCheckState();
@@ -39,15 +47,136 @@ class _TeamCheckState extends State<TeamCheck> {
   /// Ausbau je Platz: Stufe, Level, LB, Talent, Kostüme (aus „Meine“ oder eingestellt)
   final List<GegnerStand?> _stand = List<GegnerStand?>.filled(5, null);
 
+  /// Das gespeicherte Team, an dem gerade gearbeitet wird (null = noch nicht gespeichert)
+  GespeichertesTeam? _team;
+  String _gespeichert = '';
+
   @override
   void initState() {
     super.initState();
     final sammlung = SammlungScope.lesen(context);
-    for (var i = 0; i < widget.start.length && i < 5; i++) {
-      _slots[i] = widget.start[i];
-      _truppen[i] = widget.startTruppen[widget.start[i].id];
-      _stand[i] = standAusSammlung(sammlung, widget.db, widget.start[i]);
+    final team = widget.team;
+    if (team != null) {
+      _team = team;
+      for (var i = 0; i < 5; i++) {
+        final h = team.helden[i] == null ? null : widget.db.nachId[team.helden[i]!];
+        if (h == null) continue;
+        _slots[i] = h;
+        _truppen[i] = sammlung.truppen.where((x) => x.id == team.truppen[i]).firstOrNull;
+        final aktuell = standAusSammlung(sammlung, widget.db, h);
+        final plan = team.plan[h.id];
+        // Plan nur, solange er über dem echten Stand liegt (sonst ist der Held schon weiter)
+        _stand[i] = plan != null && (aktuell == null || plan.kraft(widget.db, h) > aktuell.kraft(widget.db, h)) ? plan : aktuell;
+      }
+      _gespeichert = _signatur();
+    } else {
+      for (var i = 0; i < widget.start.length && i < 5; i++) {
+        _slots[i] = widget.start[i];
+        _truppen[i] = widget.startTruppen[widget.start[i].id];
+        _stand[i] = standAusSammlung(sammlung, widget.db, widget.start[i]);
+      }
     }
+  }
+
+  String _signatur() => [
+        for (var i = 0; i < 5; i++)
+          '${_slots[i]?.id}|${_truppen[i]?.id}|${_stand[i] == null ? '' : standJson(_stand[i]!)}',
+      ].join(';');
+
+  bool get _ungespeichert => _team != null && _signatur() != _gespeichert;
+
+  /// Held ist nicht in „Meine“ (geplant) oder steht hier höher als in „Meine“ (Ziel)
+  String? _planText(int i) {
+    final h = _slots[i];
+    if (h == null) return null;
+    final aktuell = standAusSammlung(SammlungScope.lesen(context), widget.db, h);
+    if (aktuell == null) return tx('geplant', 'planned');
+    if (_stand[i] != null && _stand[i]!.kraft(widget.db, h) > aktuell.kraft(widget.db, h) + 3) return tx('Ziel', 'goal');
+    return null;
+  }
+
+  Future<bool> _speichernDialog() async {
+    final sammlung = SammlungScope.lesen(context);
+    final alt = _team;
+    final name = TextEditingController(text: alt?.name ?? '');
+    var zweck = alt?.zweck ?? modusZweck(widget.zweck ?? Modus.angriff);
+    var neu = alt == null;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setD) => AlertDialog(
+          title: Text(tx('Team speichern', 'Save team')),
+          content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+            TextField(
+              controller: name,
+              autofocus: alt == null,
+              decoration: InputDecoration(labelText: tx('Name (z. B. Krieg Tag 1)', 'Name (e.g. War day 1)')),
+            ),
+            const SizedBox(height: 12),
+            Wrap(spacing: 6, runSpacing: 4, children: [
+              for (final z in teamZwecke)
+                ChoiceChip(label: Text(zweckName(z)), selected: zweck == z, onSelected: (_) => setD(() => zweck = z)),
+            ]),
+            if (alt != null)
+              CheckboxListTile(
+                contentPadding: EdgeInsets.zero,
+                value: neu,
+                onChanged: (v) => setD(() => neu = v ?? false),
+                title: Text(tx('Als neues Team speichern', 'Save as new team')),
+              ),
+          ]),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(tx('Abbrechen', 'Cancel'))),
+            FilledButton(onPressed: () => Navigator.pop(ctx, true), child: Text(tx('Speichern', 'Save'))),
+          ],
+        ),
+      ),
+    );
+    if (ok != true || !mounted) return false;
+    final plan = <String, GegnerStand>{};
+    for (var i = 0; i < 5; i++) {
+      final h = _slots[i];
+      if (h == null || _stand[i] == null) continue;
+      final aktuell = standAusSammlung(sammlung, widget.db, h);
+      if (aktuell == null || standJson(aktuell).toString() != standJson(_stand[i]!).toString()) plan[h.id] = _stand[i]!.kopie();
+    }
+    final anzahl = sammlung.teams.where((t) => t.zweck == zweck).length;
+    final t = GespeichertesTeam(
+      id: neu || alt == null ? DateTime.now().microsecondsSinceEpoch.toString() : alt.id,
+      name: name.text.trim().isEmpty ? '${zweckName(zweck)} ${anzahl + 1}' : name.text.trim(),
+      zweck: zweck,
+      helden: [for (final h in _slots) h?.id],
+      truppen: [for (final tr in _truppen) tr?.id],
+      plan: plan,
+    );
+    await sammlung.teamSpeichern(t);
+    if (!mounted) return true;
+    setState(() {
+      _team = t;
+      _gespeichert = _signatur();
+    });
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text(tx('Team „${t.name}“ gespeichert – Ausbau-Planer und Embleme rechnen jetzt damit.',
+            'Team "${t.name}" saved – the upgrade planner and emblems now use it.'))));
+    return true;
+  }
+
+  Future<void> _verlassen() async {
+    final wahl = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(tx('Änderungen speichern?', 'Save changes?')),
+        content: Text(tx('Du hast das Team „${_team!.name}“ geändert.', 'You changed the team "${_team!.name}".')),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, 'weg'), child: Text(tx('Verwerfen', 'Discard'))),
+          TextButton(onPressed: () => Navigator.pop(ctx), child: Text(tx('Abbrechen', 'Cancel'))),
+          FilledButton(onPressed: () => Navigator.pop(ctx, 'ja'), child: Text(tx('Speichern', 'Save'))),
+        ],
+      ),
+    );
+    if (!mounted || wahl == null) return;
+    if (wahl == 'ja' && !await _speichernDialog()) return;
+    if (mounted) Navigator.pop(context);
   }
 
   GegnerStand _standVon(int i) => _stand[i] ?? GegnerStand.standard(_slots[i]!);
@@ -205,10 +334,32 @@ class _TeamCheckState extends State<TeamCheck> {
     // Truppen-Fähigkeiten (Krit, Umgehen, legendäre Passive) zählen in der Analyse mit
     final bericht = Analyse(db).team(truppenVon(db).teamMitTruppen(team, truppenMap));
 
-    return Scaffold(
+    // Krieg: Helden, die schon in einem anderen Kriegsteam stecken
+    final sammlung = SammlungScope.of(context);
+    final doppelt = <String>[];
+    if (_team?.zweck == 'krieg') {
+      for (final h in team) {
+        final andere = sammlung.teamsMit(db, h).where((x) => x.zweck == 'krieg' && x.id != _team!.id).map((x) => x.name).toList();
+        if (andere.isNotEmpty) doppelt.add('${h.nameL} (${andere.join(', ')})');
+      }
+    }
+
+    return PopScope(
+      canPop: !_ungespeichert,
+      onPopInvokedWithResult: (weg, _) {
+        if (!weg) _verlassen();
+      },
+      child: Scaffold(
       appBar: AppBar(
-        title: Text(tx('Team-Check', 'Team check')),
+        title: Text(_team?.name ?? tx('Team-Check', 'Team check')),
         actions: [
+          if (team.isNotEmpty)
+            IconButton(
+              tooltip: tx('Team speichern', 'Save team'),
+              icon: Icon(_ungespeichert ? Icons.save_as : Icons.save),
+              color: _ungespeichert ? t.colorScheme.primary : null,
+              onPressed: _speichernDialog,
+            ),
           if (team.isNotEmpty && SammlungScope.of(context).truppen.isNotEmpty)
             IconButton(
               tooltip: tx('Truppen automatisch verteilen', 'Assign troops automatically'),
@@ -268,6 +419,12 @@ class _TeamCheckState extends State<TeamCheck> {
                                 style: t.textTheme.labelSmall?.copyWith(fontSize: 9, color: t.colorScheme.primary),
                                 maxLines: 1, overflow: TextOverflow.ellipsis),
                           Text('${_kraft(i)}', style: t.textTheme.labelSmall),
+                          if (_planText(i) != null)
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 4),
+                              decoration: BoxDecoration(color: Colors.orange.withAlpha(60), borderRadius: BorderRadius.circular(4)),
+                              child: Text(_planText(i)!, style: t.textTheme.labelSmall?.copyWith(fontSize: 9, color: Colors.orange)),
+                            ),
                           Text(
                             [
                               'Lv ${_standVon(i).level}',
@@ -314,11 +471,20 @@ class _TeamCheckState extends State<TeamCheck> {
               ],
             ),
           ),
+          if (doppelt.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
+              child: Text(
+                tx('Achtung Krieg: schon in einem anderen Kriegsteam – ${doppelt.join(', ')}',
+                    'Careful (war): already in another war team – ${doppelt.join(', ')}'),
+                style: TextStyle(color: t.colorScheme.error),
+              ),
+            ),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16),
             child: Text(
-                tx('Leeren Platz antippen = Held wählen · Held antippen = Kostüm, Level, LB, Talent · Gedrückt halten = Details',
-                    'Tap empty slot = pick hero · Tap hero = costume, level, LB, talent · Long press = details'),
+                tx('Leeren Platz antippen = Held wählen (auch Helden, die du noch nicht hast – zum Planen) · Held antippen = Kostüm, Level, LB, Talent (geplanten Ausbau einstellen) · Gedrückt halten = Details',
+                    'Tap empty slot = pick hero (also heroes you don\'t own yet – for planning) · Tap hero = costume, level, LB, talent (set planned upgrade) · Long press = details'),
                 style: t.textTheme.bodySmall, textAlign: TextAlign.center),
           ),
           if (team.isNotEmpty)
@@ -436,6 +602,7 @@ class _TeamCheckState extends State<TeamCheck> {
           ],
         ],
       ),
+    ),
     );
   }
 

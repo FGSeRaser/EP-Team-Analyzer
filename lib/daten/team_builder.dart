@@ -776,6 +776,10 @@ class TeamBuilder {
 
   double? _poolSpitze;
 
+  /// Bezugsstärke (Schnitt der 5 stärksten Helden im Pool) – zum Vergleichen zweier Builder
+  double? get bezugsStaerke => _poolSpitze;
+  set bezugsStaerke(double? v) => _poolSpitze = v;
+
   // ------------------------------------------------------------------------
   // Gegner: geschätzte Gewinnchance
   // ------------------------------------------------------------------------
