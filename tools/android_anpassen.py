@@ -51,6 +51,22 @@ if 'android:scheme="https"' not in xml:
     else:
         xml = xml.replace("</manifest>", "    <queries>\n        " + link_intent + "\n    </queries>\n</manifest>")
 
+# Startbildschirm-Widgets (breit 4×2, klein 2×2)
+if "EpWidgetBreit" not in xml:
+    xml = xml.replace("</application>", """    <receiver android:name=".EpWidgetBreit" android:exported="false" android:label="E&amp;P Analyzer – breit">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE"/>
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/ep_widget_breit"/>
+        </receiver>
+        <receiver android:name=".EpWidgetKlein" android:exported="false" android:label="E&amp;P Analyzer – klein">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE"/>
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/ep_widget_klein"/>
+        </receiver>
+    </application>""", 1)
+
 # Blase automatisch mit Empires starten (Bedienungshilfe-Dienst, vom Nutzer einzuschalten)
 if "SpielWaechter" not in xml:
     xml = xml.replace("</application>", """    <service android:name=".SpielWaechter"
@@ -73,13 +89,20 @@ import shutil as _sh  # noqa: E402
 _ziel = Path("android/app/src/main/kotlin/de/fgseraser/ep_team_analyzer")
 _ziel.mkdir(parents=True, exist_ok=True)
 _sh.copy("android-extra/kotlin/SpielWaechter.kt", _ziel / "SpielWaechter.kt")
+_sh.copy("android-extra/kotlin/EpWidgets.kt", _ziel / "EpWidgets.kt")
+_lay = Path("android/app/src/main/res/layout")
+_lay.mkdir(parents=True, exist_ok=True)
+_sh.copy("android-extra/res/layout/ep_widget.xml", _lay / "ep_widget.xml")
 _xml = Path("android/app/src/main/res/xml")
 _xml.mkdir(parents=True, exist_ok=True)
 _sh.copy("android-extra/res/xml/spiel_waechter.xml", _xml / "spiel_waechter.xml")
+_sh.copy("android-extra/res/xml/ep_widget_breit.xml", _xml / "ep_widget_breit.xml")
+_sh.copy("android-extra/res/xml/ep_widget_klein.xml", _xml / "ep_widget_klein.xml")
 _werte = Path("android/app/src/main/res/values")
 _werte.mkdir(parents=True, exist_ok=True)
 (_werte / "spiel_waechter.xml").write_text("""<?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="ep_widget_info">Nächster 5★-Held, Events und Geschenkcodes aus dem E&amp;P Analyzer</string>
     <string name="spiel_waechter_info">Blendet die E&amp;P-Analyzer-Blase ein, sobald du Empires &amp; Puzzles öffnest. Der Dienst sieht nur, ob Empires &amp; Puzzles gerade geöffnet ist – er liest keine Inhalte und tippt nichts an.</string>
 </resources>
 """, encoding="utf-8")

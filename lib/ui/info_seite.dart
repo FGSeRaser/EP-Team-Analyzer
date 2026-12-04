@@ -8,6 +8,7 @@ import '../daten/datenbank.dart';
 import '../daten/sprache.dart';
 import '../daten/updater.dart';
 import 'update_dialog.dart';
+import 'widget_seite.dart';
 import 'widgets.dart';
 
 const String githubProfil = 'https://github.com/FGSeRaser';
@@ -48,6 +49,18 @@ class InfoSeite extends StatelessWidget {
               ),
             ]),
           ),
+          Abschnitt(tx('Startbildschirm-Widget', 'Home screen widget'), icon: Icons.widgets, kinder: [
+            Text(tx('Nächster 5★-Held, Events und Geschenkcodes direkt auf dem Startbildschirm – in 5 Designs.',
+                'Next 5★ hero, events and gift codes right on your home screen – in 5 designs.')),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: FilledButton.tonalIcon(
+                onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => WidgetSeite(db: db))),
+                icon: const Icon(Icons.widgets),
+                label: Text(tx('Widget einrichten', 'Set up widget')),
+              ),
+            ),
+          ]),
           Abschnitt(tx('Sprache', 'Language'), icon: Icons.language, kinder: [
             SegmentedButton<bool>(
               segments: const [

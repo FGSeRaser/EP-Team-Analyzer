@@ -22,6 +22,7 @@ import 'ui/update_dialog.dart';
 import 'overlay/overlay_app.dart';
 import 'overlay/overlay_steuerung.dart';
 import 'ui/spielen_seite.dart';
+import 'widget/startbild_widget.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -142,6 +143,12 @@ class _StartseiteState extends State<Startseite> {
     if (!_updateGeprueft) {
       _updateGeprueft = true;
       Future<void>.delayed(const Duration(seconds: 2), datenPruefen);
+      // Startbildschirm-Widget mit frischen Daten neu zeichnen
+      Future<void>.delayed(const Duration(seconds: 4), () async {
+        try {
+          await StartbildWidget.aktualisieren(await widget.db);
+        } catch (_) {}
+      });
       Future<void>.delayed(const Duration(seconds: 3), () async {
         final info = await Updater.pruefenWennFaellig();
         if (info != null && mounted) await zeigeUpdate(context, info);
