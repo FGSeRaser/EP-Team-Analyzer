@@ -102,6 +102,15 @@ class _ChatToolSeiteState extends State<ChatToolSeite> {
             ),
             const SizedBox(height: 12),
             if (!_texte.geladen) const Center(child: CircularProgressIndicator()),
+            if (_texte.geladen && liste.isEmpty)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 32),
+                child: Text(
+                  tx('Noch keine Texte. Tipp unten auf „Neuer Text“ und schreib deine erste Nachricht.',
+                      'No texts yet. Tap "New text" below and write your first message.'),
+                  textAlign: TextAlign.center,
+                ),
+              ),
             for (final c in liste)
               Card(
                 margin: const EdgeInsets.only(bottom: 12),

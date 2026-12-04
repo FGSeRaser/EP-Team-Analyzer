@@ -8,6 +8,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:ep_team_analyzer/daten/ausbau.dart';
 import 'package:ep_team_analyzer/daten/meine_teams.dart';
 import 'package:ep_team_analyzer/daten/pull_rechner.dart';
+import 'package:ep_team_analyzer/daten/krieg_auswertung.dart';
+import 'package:ep_team_analyzer/daten/allianz_netz.dart';
 import 'package:ep_team_analyzer/daten/analyse.dart';
 import 'package:ep_team_analyzer/daten/datenbank.dart';
 import 'package:ep_team_analyzer/daten/namen_suche.dart';
@@ -239,6 +241,52 @@ void main() {
     expect(PullRechner.mindestens(0.01, 100, k: 2), closeTo(0.264, 0.002));
     expect(PullRechner.zuegeFuer(0.01, 0.5, k: 2)!, greaterThan(PullRechner.zuegeFuer(0.01, 0.5)!));
     expect(PullRechner.oder([0.01, 0.013]), closeTo(0.02287, 0.00001));
+  });
+
+  test('Kriegstabelle aus Text: Spieler, Summen, Spalten wie in der Allianz-Tabelle', () {
+    const text = '''
+Mi/Do	02.12.26	03.12.26		War mode: Rush
+	Name	Defs	Defeats	Defs/Defeat	Point loss	Points/Def	Points	Points/Att	+/-
+1	PistelP33t	9	3	3,0	307	34,1	300	50,0	15,9
+2	SeRaser	8	3	2,7	317	39,6	368	61,3	21,7
+3	Drakoud	8	3	2,7	325	40,6	486	81,0	40,4
+6	Bergkristall26	6	3	2,0	304	50,7	132	22,0	-28,7
+9	bahi1312	5	3	1,7	278	55,6	206	34,3	-21,3
+15	HomZ88	4	4	1,0	384	96,0	53	8,8	-87,2
+	90	48	1,9	4861	54,0	4235	49,2
+Ø Opponent	Ø Home Team
+8600	90	48,0	1,9	4861,0	54,0	8529
+''';
+    final k = KriegAuswertung.ausText(text)!;
+    expect(k.spieler.map((s) => s.name), ['PistelP33t', 'SeRaser', 'Drakoud', 'Bergkristall26', 'bahi1312', 'HomZ88']);
+    final se = k.spieler[1];
+    expect([se.defs, se.defeats, se.punkteVerloren, se.punkte], [8, 3, 317, 368]);
+    expect(se.verlustProDef, closeTo(39.6, 0.05));
+    expect(se.punkteProAngriff(6), closeTo(61.3, 0.05));
+    expect(se.plusMinus(6), closeTo(21.7, 0.05));
+    expect(k.info.datum, '02.12.26 – 03.12.26');
+    expect(k.info.modus, 'Rush');
+    expect(k.info.staerkeGegner, 8600);
+    expect(k.info.staerkeWir, 8529);
+    expect(k.bewertung(k.spieler.last).join(), contains('verpasst'));
+    // Speichern/Laden
+    final k2 = KriegAuswertung.ausJson(k.toJson());
+    expect(k2.punkteWir, k.punkteWir);
+    expect(k2.info.staerkeWir, 8529);
+    expect(k.zusammenfassung(ich: 'SeRaser'), contains('SeRaser'));
+    // Texterkennung: Stücke einer Zeile werden wieder zusammengesetzt
+    final zeilen = KriegAuswertung.zeilenAusStuecken([
+      (text: 'SeRaser', x: 50, y: 101, h: 20), (text: '8', x: 200, y: 99, h: 20), (text: '3', x: 260, y: 100, h: 20),
+      (text: '317', x: 400, y: 102, h: 20), (text: '368', x: 600, y: 100, h: 20),
+      (text: 'Drakoud', x: 50, y: 131, h: 20), (text: '486', x: 600, y: 130, h: 20), (text: '8', x: 200, y: 130, h: 20),
+      (text: '3', x: 260, y: 131, h: 20), (text: '325', x: 400, y: 129, h: 20),
+    ]);
+    final k3 = KriegAuswertung.ausText(zeilen)!;
+    expect(k3.spieler.map((s) => '${s.name} ${s.punkte}'), ['SeRaser 368', 'Drakoud 486']);
+    // Beitritts-Code aus QR oder Eingabe
+    expect(codeAus('EPTA-ALLIANZ:ABCD2345'), 'ABCD2345');
+    expect(codeAus('abcd-2345'), 'ABCD2345');
+    expect(codeAus('zu kurz'), isNull);
   });
 
   test('Gegner-Analyse: Chance zwischen 3 und 97 %, Farbvorteil zählt', () {

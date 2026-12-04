@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 
 import '../daten/datenbank.dart';
 import '../daten/sprache.dart';
+import 'allianz_seite.dart';
 import 'ausbau_seite.dart';
 import 'effekte_seite.dart';
 import 'meine_teams_seite.dart';
@@ -81,6 +82,20 @@ class TeamsBereich extends StatelessWidget {
           tx('Beste Teams aus deinen Helden für Verteidigung, Angriff, Krieg und Titan.',
               'Best teams from your heroes for defense, attack, war and titans.'),
           () => TeamBuilderSeite(db: db),
+        ),
+        _Eintrag(
+          Icons.groups,
+          tx('Allianz', 'Alliance'),
+          tx('Per Code oder QR beitreten: Allianz-Chat, Kriegsauswertungen für alle, Mitglieder und Ränge.',
+              'Join by code or QR: alliance chat, war reports for everyone, members and ranks.'),
+          () => const AllianzSeite(),
+        ),
+        _Eintrag(
+          Icons.table_chart,
+          tx('Kriegsauswertung', 'War report'),
+          tx('Kriegstabelle per Screenshot, Einfügen oder von Hand – mit Erklärung jeder Spalte.',
+              'War table by screenshot, paste or by hand – with every column explained.'),
+          () => const KriegLokalSeite(),
         ),
         _Eintrag(
           Icons.bookmarks,

@@ -135,13 +135,15 @@ class ChatTexte extends ChangeNotifier {
     final p = await SharedPreferences.getInstance();
     final roh = p.getString(_key);
     _liste.clear();
-    if (roh == null) {
-      _liste.addAll(_vorlagen());
-      await _speichern();
-    } else {
+    if (roh != null) {
       for (final x in jsonDecode(roh) as List) {
         _liste.add(ChatText.ausJson(x as Map<String, dynamic>));
       }
+      // Früher waren hier Beispieltexte einer bestimmten Allianz vorbelegt – die fliegen raus,
+      // jeder startet mit einer leeren Liste und schreibt seine eigenen Texte.
+      final vorher = _liste.length;
+      _liste.removeWhere((t) => t.id.startsWith('vorlage_'));
+      if (_liste.length != vorher) await _speichern();
     }
     _geladen = true;
     notifyListeners();
@@ -172,36 +174,4 @@ class ChatTexte extends ChangeNotifier {
 
   static String neueId() => DateTime.now().microsecondsSinceEpoch.toString();
 
-  static List<ChatText> _vorlagen() => [
-        ChatText(id: 'vorlage_allianz', titel: 'Allianz-Nachricht', text: '''[#6bf9ff]:star: WILLKOMMEN BEI ARTEX :star:
-
-[#FFD54F]:elementice: TITAN:
-[#FFFFFF]• Regelmäßig angreifen! :swords:
-
-[#00ff00] :star: EVENTS:
-[#FFFFFF]• Blutfest :swords:
-• Krieg der Drei Königreiche :sword:
-• Maskerade :swords:
-
-[#ff3333]:fire: KRIEG:
-[#FFFFFF]• Freie Tankwahl :helmet:
-[#FFFFFF]• Haken drin = 6/6 Angriffe Pflicht!
-[#FFFFFF]• Modus: Untote Horde :swords:
-[#00ff00]• Pause / Abwesenheit = Haken raus! :cool:
-
-[#6bf9ff]:heartblue: Viel Spaß & Guten Loot :flex:'''),
-        ChatText(id: 'vorlage_rekrutierung', titel: 'Rekrutierung', text: '''[#6bf9ff]:star: ArTeX sucht Verstärkung! :star:
-
-[#FFFFFF]Wir sind eine entspannte, hilfsbereite & anfängerfreundliche Allianz :smile:
-Bei uns zählt Spaß am Spiel – kein Stress, kein Zwang! :thumbsup:
-
-[#A5D6A7]✔ Hilfe & Tipps für Neulinge :star:
-✔ Gemeinsam stärker werden :flex:
-✔ Aktiv Alliquest & Events spielen :sword:
-✔ RL geht immer vor :heartblue:
-✔ Wer im Krieg den Haken setzt, nutzt bitte alle 6 Angriffe :swords:
-
-[#FFD54F]Du suchst eine lockere Gemeinschaft?
-Dann komm zu ArTeX! :elementice:'''),
-      ];
 }
