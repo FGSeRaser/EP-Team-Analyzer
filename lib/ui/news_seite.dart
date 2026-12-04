@@ -11,6 +11,7 @@ import '../daten/sprache.dart';
 import 'held_analyse_seite.dart';
 import 'held_detail.dart';
 import 'kalender_seite.dart';
+import 'kommende_seite.dart';
 import 'widgets.dart';
 
 /// Anzahl ungelesener News (für das Abzeichen in der Navigationsleiste)
@@ -38,6 +39,7 @@ class NewsSeite extends StatefulWidget {
 class _NewsSeiteState extends State<NewsSeite> {
   NewsStand? _stand;
   DateTime? _gesehen;
+  Set<String>? _angekGesehen; // schon gesehene Ankündigungen (für „neu angekündigt“)
   bool _laedt = true;
   String _filter = 'alle';
 
@@ -47,6 +49,9 @@ class _NewsSeiteState extends State<NewsSeite> {
   void initState() {
     super.initState();
     _laden();
+    AnkuendigungGesehen.laden().then((g) {
+      if (mounted) setState(() => _angekGesehen = g);
+    });
   }
 
   Future<void> _laden() async {
@@ -134,7 +139,17 @@ class _NewsSeiteState extends State<NewsSeite> {
     final hdmJetzt = heldenDesMonats(db, jetzt.year, jetzt.month);
     final hdmNaechster = heldenDesMonats(db, naechster.year, naechster.month);
     final hdmDanach = heldenDesMonats(db, danach.year, danach.month);
-    final neu = neueHelden(db).where((h) => !h.quelle.startsWith('MonthlyHero')).toList();
+    // Kommende zuerst (frühester Termin vorne, 5★ vor 4★), danach frisch erschienene
+    final alle = neueHelden(db).where((h) => !h.quelle.startsWith('MonthlyHero')).toList();
+    final kommende = alle.where((h) => h.kommend).toList()
+      ..sort((a, b) {
+        if (a.datum.isEmpty != b.datum.isEmpty) return a.datum.isEmpty ? 1 : -1;
+        final c = a.datum.compareTo(b.datum);
+        return c != 0 ? c : b.sterne.compareTo(a.sterne);
+      });
+    final neu = [...kommende.where((h) => h.datum.isNotEmpty), ...alle.where((h) => !h.kommend), ...kommende.where((h) => h.datum.isEmpty)];
+    final kommende5 = kommendeHelden(db).length;
+    final neuAngekuendigt = _angekGesehen == null ? 0 : kommendeHelden(db).where((h) => !_angekGesehen!.contains(h.id)).length;
     final artikel = _stand?.artikel ?? const <NewsArtikel>[];
     final balance = artikel.where((a) => a.balance).take(4).toList();
     final gefiltert = _filter == 'alle' ? artikel : artikel.where((a) => a.arten.contains(_filter)).toList();
@@ -196,6 +211,22 @@ class _NewsSeiteState extends State<NewsSeite> {
             // ---------- Neue Helden ----------
             if (neu.isNotEmpty)
               Abschnitt(tx('Neue & kommende Helden', 'New & upcoming heroes'), icon: Icons.fiber_new, kinder: [
+                if (kommende5 > 0)
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: FilledButton.tonalIcon(
+                      onPressed: () async {
+                        await Navigator.push(context, MaterialPageRoute(builder: (_) => KommendeSeite(db: db)));
+                        final g = await AnkuendigungGesehen.laden();
+                        if (mounted) setState(() => _angekGesehen = g);
+                      },
+                      icon: const Icon(Icons.event),
+                      label: Text(neuAngekuendigt > 0
+                          ? tx('$kommende5 kommende 5★-Helden · $neuAngekuendigt neu angekündigt', '$kommende5 upcoming 5★ heroes · $neuAngekuendigt newly announced')
+                          : tx('Alle $kommende5 kommenden 5★-Helden', 'All $kommende5 upcoming 5★ heroes')),
+                    ),
+                  ),
+                const SizedBox(height: 8),
                 SizedBox(
                   height: 112,
                   child: ListView.separated(

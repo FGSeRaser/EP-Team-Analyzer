@@ -9,6 +9,7 @@ import 'package:ep_team_analyzer/daten/ausbau.dart';
 import 'package:ep_team_analyzer/daten/meine_teams.dart';
 import 'package:ep_team_analyzer/daten/pull_rechner.dart';
 import 'package:ep_team_analyzer/daten/krieg_auswertung.dart';
+import 'package:ep_team_analyzer/ui/kommende_seite.dart';
 import 'package:ep_team_analyzer/daten/analyse.dart';
 import 'package:ep_team_analyzer/daten/datenbank.dart';
 import 'package:ep_team_analyzer/daten/namen_suche.dart';
@@ -282,6 +283,16 @@ Mi/Do	02.12.26	03.12.26		War mode: Rush
     ]);
     final k3 = KriegAuswertung.ausText(zeilen)!;
     expect(k3.spieler.map((s) => '${s.name} ${s.punkte}'), ['SeRaser 368', 'Drakoud 486']);
+  });
+
+  test('Kommende 5★: frühester Termin zuerst, ohne Termin am Ende, keine Kostüme', () {
+    final l = kommendeHelden(db);
+    expect(l, isNotEmpty);
+    expect(l.every((h) => h.sterne == 5 && h.kommend && h.kostuemVon == null), isTrue);
+    final mitDatum = l.where((h) => h.datum.isNotEmpty).map((h) => h.datum).toList();
+    expect(mitDatum, [...mitDatum]..sort());
+    final ersteOhne = l.indexWhere((h) => h.datum.isEmpty);
+    if (ersteOhne >= 0) expect(l.skip(ersteOhne).every((h) => h.datum.isEmpty), isTrue);
   });
 
   test('Gegner-Analyse: Chance zwischen 3 und 97 %, Farbvorteil zählt', () {
