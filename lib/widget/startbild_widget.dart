@@ -150,7 +150,7 @@ Future<WidgetInhalt> widgetInhaltLaden(Datenbank db, {NewsStand? news}) async {
   NewsStand? n = news;
   if (n == null) {
     try {
-      n = await NewsStand.laden();
+      n = await NewsDienst.laden();
     } catch (_) {}
   }
   final jetzt = DateTime.now();
