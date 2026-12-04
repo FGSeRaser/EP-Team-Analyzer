@@ -51,8 +51,39 @@ if 'android:scheme="https"' not in xml:
     else:
         xml = xml.replace("</manifest>", "    <queries>\n        " + link_intent + "\n    </queries>\n</manifest>")
 
+# Blase automatisch mit Empires starten (Bedienungshilfe-Dienst, vom Nutzer einzuschalten)
+if "SpielWaechter" not in xml:
+    xml = xml.replace("</application>", """    <service android:name=".SpielWaechter"
+            android:exported="false"
+            android:label="E&amp;P Analyzer – Blase mit Empires starten"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService"/>
+            </intent-filter>
+            <meta-data android:name="android.accessibilityservice"
+                android:resource="@xml/spiel_waechter"/>
+        </service>
+    </application>""", 1)
+
 m.write_text(xml, encoding="utf-8")
 print("AndroidManifest angepasst.")
+
+# Kotlin-Dienst + XML + Text dazukopieren
+import shutil as _sh  # noqa: E402
+_ziel = Path("android/app/src/main/kotlin/de/fgseraser/ep_team_analyzer")
+_ziel.mkdir(parents=True, exist_ok=True)
+_sh.copy("android-extra/kotlin/SpielWaechter.kt", _ziel / "SpielWaechter.kt")
+_xml = Path("android/app/src/main/res/xml")
+_xml.mkdir(parents=True, exist_ok=True)
+_sh.copy("android-extra/res/xml/spiel_waechter.xml", _xml / "spiel_waechter.xml")
+_werte = Path("android/app/src/main/res/values")
+_werte.mkdir(parents=True, exist_ok=True)
+(_werte / "spiel_waechter.xml").write_text("""<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="spiel_waechter_info">Blendet die E&amp;P-Analyzer-Blase ein, sobald du Empires &amp; Puzzles öffnest. Der Dienst sieht nur, ob Empires &amp; Puzzles gerade geöffnet ist – er liest keine Inhalte und tippt nichts an.</string>
+</resources>
+""", encoding="utf-8")
+print("Spiel-Wächter (Blase mit Empires starten) eingebaut.")
 
 # ML Kit Texterkennung: optionale Sprachmodelle (Chinesisch, Japanisch …) sind nicht
 # eingebunden – R8 soll beim Release-Build nicht darüber stolpern.

@@ -1,6 +1,8 @@
 // E&P Team-Analyzer – Inhalt des Overlays: Blase <-> verkleinerte App über dem Spiel
 // Autor: FGSeRaser – https://github.com/FGSeRaser
 
+import 'dart:ui' show PlatformDispatcher;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_overlay_window/flutter_overlay_window.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -31,7 +33,9 @@ class _OverlayHuelleState extends State<OverlayHuelle> {
 
   Future<void> _aufklappen() async {
     final p = await SharedPreferences.getInstance();
-    final h = p.getDouble('overlay_bild_h') ?? 800;
+    // Bildschirmhöhe (auch wenn die Blase automatisch mit Empires gestartet wurde)
+    final anzeige = PlatformDispatcher.instance.views.first.display;
+    final h = anzeige.size.height > 0 ? anzeige.size.height / anzeige.devicePixelRatio : (p.getDouble('overlay_bild_h') ?? 800);
     try {
       _blasenPos = await FlutterOverlayWindow.getOverlayPosition();
     } catch (_) {}

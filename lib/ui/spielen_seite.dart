@@ -1,7 +1,10 @@
 // E&P Team-Analyzer – Reiter „Empires“: Spiel starten mit Overlay-Blase
 // Autor: FGSeRaser – https://github.com/FGSeRaser
 
+import 'package:android_intent_plus/android_intent.dart';
+import 'package:android_intent_plus/flag.dart';
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../daten/sprache.dart';
 import '../overlay/overlay_steuerung.dart';
@@ -16,6 +19,7 @@ class SpielenSeite extends StatefulWidget {
 class _SpielenSeiteState extends State<SpielenSeite> with WidgetsBindingObserver {
   bool _erlaubt = false;
   bool _aktiv = false;
+  bool _auto = true;
 
   @override
   void initState() {
@@ -39,9 +43,11 @@ class _SpielenSeiteState extends State<SpielenSeite> with WidgetsBindingObserver
   Future<void> _stand() async {
     final e = await OverlaySteuerung.erlaubt();
     final a = await OverlaySteuerung.aktiv();
+    final auto = (await SharedPreferences.getInstance()).getBool('blase_auto') ?? true;
     if (mounted) setState(() {
       _erlaubt = e;
       _aktiv = a;
+      _auto = auto;
     });
   }
 
@@ -131,6 +137,52 @@ class _SpielenSeiteState extends State<SpielenSeite> with WidgetsBindingObserver
                   await _stand();
                 }, child: Text(tx('Nur Blase', 'Bubble only'))),
         ),
+        const Divider(),
+        SwitchListTile(
+          secondary: const Icon(Icons.auto_mode),
+          title: Text(tx('Blase automatisch mit Empires starten', 'Start the bubble automatically with Empires')),
+          subtitle: Text(tx('Auch wenn du Empires ganz normal über den Startbildschirm öffnest.',
+              'Also when you open Empires normally from the home screen.')),
+          value: _auto,
+          onChanged: (v) async {
+            await (await SharedPreferences.getInstance()).setBool('blase_auto', v);
+            await _stand();
+          },
+        ),
+        if (_auto)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(
+                tx('Einmal einrichten: Einstellungen → Bedienungshilfen → (Heruntergeladene Apps) → „E&P Analyzer – Blase mit Empires starten“ einschalten. Der Dienst sieht nur, ob Empires gerade offen ist – er liest nichts und tippt nichts an. „Über anderen Apps einblenden“ muss auch erlaubt sein.',
+                    'Set up once: Settings → Accessibility → (Downloaded apps) → turn on "E&P Analyzer – start bubble with Empires". The service only sees whether Empires is open – it reads nothing and taps nothing. "Display over other apps" must be allowed too.'),
+                style: t.textTheme.bodySmall,
+              ),
+              const SizedBox(height: 4),
+              Text(
+                tx('Ist der Schalter dort grau („eingeschränkte Einstellung“)? Dann: App-Info von E&P Analyzer → ⋮ oben rechts → „Eingeschränkte Einstellungen zulassen“, danach nochmal.',
+                    'Is the switch greyed out ("restricted setting")? Then: App info of E&P Analyzer → ⋮ top right → "Allow restricted settings", then try again.'),
+                style: t.textTheme.bodySmall,
+              ),
+              TextButton.icon(
+                onPressed: () => const AndroidIntent(
+                  action: 'android.settings.ACCESSIBILITY_SETTINGS',
+                  flags: [Flag.FLAG_ACTIVITY_NEW_TASK],
+                ).launch(),
+                icon: const Icon(Icons.settings_accessibility),
+                label: Text(tx('Bedienungshilfen öffnen', 'Open accessibility settings')),
+              ),
+              TextButton.icon(
+                onPressed: () => const AndroidIntent(
+                  action: 'android.settings.APPLICATION_DETAILS_SETTINGS',
+                  data: 'package:de.fgseraser.ep_team_analyzer',
+                  flags: [Flag.FLAG_ACTIVITY_NEW_TASK],
+                ).launch(),
+                icon: const Icon(Icons.info_outline),
+                label: Text(tx('App-Info öffnen (Xiaomi: Autostart & Akku „Keine Einschränkungen“)', 'Open app info (Xiaomi: autostart & battery "No restrictions")')),
+              ),
+            ]),
+          ),
       ]),
     );
   }
