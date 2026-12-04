@@ -9,6 +9,7 @@ import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 
 import '../daten/allianz_netz.dart';
+import '../daten/benachrichtigung.dart';
 import '../daten/krieg_auswertung.dart';
 import '../daten/sprache.dart';
 import 'krieg_seite.dart';
@@ -271,6 +272,7 @@ class _ChatState extends State<_Chat> {
           _nachrichten.addAll(neu.where((n) => _nachrichten.every((m) => m.id != n.id)));
           _fehler = null;
         });
+        if (_nachrichten.isNotEmpty) ChatWaechter.gelesenBis(_nachrichten.last.id);
       }
     } catch (e) {
       if (mounted && _fehler == null) setState(() => _fehler = '$e');

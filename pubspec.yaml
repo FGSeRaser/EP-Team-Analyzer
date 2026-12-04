@@ -18,6 +18,13 @@ dependencies:
   open_filex: '>=4.5.0 <6.0.0'
   qr_flutter: ^4.1.0
   mobile_scanner: ^7.0.1
+  flutter_overlay_window:
+    git:
+      url: https://github.com/X-SLAYER/flutter_overlay_window.git
+      ref: d272e2c14610462712cd45eb7985ab261c846a99
+  android_intent_plus: '>=5.0.0 <7.0.0'
+  flutter_local_notifications: ^19.4.0
+  workmanager: '>=0.9.0 <0.11.0'
 
 dev_dependencies:
   flutter_test:

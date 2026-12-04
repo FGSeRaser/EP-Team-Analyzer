@@ -6,7 +6,9 @@
 // Schicht 3: Truppen, Team-Builder, Gegner-Analyse, Deutsch/Englisch
 
 import 'package:flutter/material.dart';
+import 'package:workmanager/workmanager.dart';
 
+import 'daten/benachrichtigung.dart';
 import 'daten/datenbank.dart';
 import 'daten/live_daten.dart';
 import 'daten/sammlung.dart';
@@ -19,12 +21,48 @@ import 'ui/news_seite.dart';
 import 'ui/sammlung_scope.dart';
 import 'ui/sammlung_seite.dart';
 import 'ui/update_dialog.dart';
+import 'overlay/overlay_app.dart';
+import 'overlay/overlay_steuerung.dart';
+import 'ui/spielen_seite.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
   final sammlung = Sammlung()..laden();
   Sprache.instanz.laden();
   runApp(AnalyzerApp(sammlung: sammlung));
+  _hintergrundStarten();
+}
+
+/// Etwa alle 15 Minuten im Hintergrund nach neuen Allianz-Nachrichten schauen
+Future<void> _hintergrundStarten() async {
+  try {
+    await Workmanager().initialize(hintergrund);
+    await Workmanager().registerPeriodicTask(
+      'allianz_chat',
+      'allianz_chat',
+      frequency: const Duration(minutes: 15),
+      existingWorkPolicy: ExistingPeriodicWorkPolicy.keep,
+      constraints: Constraints(networkType: NetworkType.connected),
+    );
+  } catch (_) {}
+}
+
+@pragma('vm:entry-point')
+void hintergrund() {
+  Workmanager().executeTask((_, __) async {
+    try {
+      await ChatWaechter.pruefen();
+    } catch (_) {}
+    return true;
+  });
+}
+
+/// Einstieg für das Overlay über Empires & Puzzles (eigener Flutter-Prozess)
+@pragma('vm:entry-point')
+void overlayMain() {
+  WidgetsFlutterBinding.ensureInitialized();
+  imOverlay = true;
+  runApp(const OverlayHuelle());
 }
 
 /// Aktuelle Datenbank – wird ausgetauscht, wenn neue Heldendaten von GitHub kommen
@@ -57,7 +95,10 @@ Future<void> datenPruefen() async {
 
 class AnalyzerApp extends StatelessWidget {
   final Sammlung sammlung;
-  const AnalyzerApp({super.key, required this.sammlung});
+
+  /// Kopfleiste im Overlay (Minimieren/Schließen)
+  final Widget Function(BuildContext)? kopf;
+  const AnalyzerApp({super.key, required this.sammlung, this.kopf});
 
   @override
   Widget build(BuildContext context) {
@@ -82,7 +123,8 @@ class AnalyzerApp extends StatelessWidget {
               brightness: Brightness.dark,
             ),
           ),
-          scaffoldMessengerKey: meldungen,
+          scaffoldMessengerKey: imOverlay ? null : meldungen,
+          builder: kopf == null ? null : (ctx, kind) => Column(children: [kopf!(ctx), Expanded(child: kind!)]),
           home: ValueListenableBuilder<Future<Datenbank>>(
             valueListenable: datenbank,
             builder: (_, db, __) => Startseite(db: db),
@@ -118,7 +160,11 @@ class _StartseiteState extends State<Startseite> {
   void initState() {
     super.initState();
     // Beim Zurückkehren in die App nach neuen Heldendaten schauen
-    _lebenszyklus = AppLifecycleListener(onResume: datenPruefen);
+    _lebenszyklus = AppLifecycleListener(onResume: imOverlay ? null : datenPruefen);
+    if (imOverlay) {
+      _updateGeprueft = true;
+      if (_tab > 5) _tab = 0;
+    }
     // Einmal pro App-Start (höchstens einmal am Tag) auf GitHub nach einer neuen Version schauen
     if (!_updateGeprueft) {
       _updateGeprueft = true;
@@ -164,6 +210,7 @@ class _StartseiteState extends State<Startseite> {
           WissenBereich(db: db),
           NewsSeite(db: db),
           InfoSeite(db: db),
+          if (!imOverlay) const SpielenSeite(),
         ];
         return Scaffold(
           body: IndexedStack(index: _tab, children: seiten),
@@ -187,6 +234,7 @@ class _StartseiteState extends State<Startseite> {
                 label: 'News',
               ),
               const NavigationDestination(icon: Icon(Icons.info_outline), label: 'Info'),
+              if (!imOverlay) NavigationDestination(icon: const Icon(Icons.sports_esports), label: 'Empires'),
             ],
           ),
         );

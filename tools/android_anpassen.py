@@ -22,6 +22,27 @@ if "REQUEST_INSTALL_PACKAGES" not in xml:
 
 xml = re.sub(r'android:label="[^"]*"', 'android:label="E&amp;P Analyzer"', xml, count=1)
 
+# Overlay über Empires & Puzzles (Blase) + Benachrichtigungen für den Allianz-Chat
+for recht in ["android.permission.SYSTEM_ALERT_WINDOW", "android.permission.FOREGROUND_SERVICE",
+              "android.permission.FOREGROUND_SERVICE_SPECIAL_USE", "android.permission.POST_NOTIFICATIONS"]:
+    if recht not in xml:
+        xml = re.sub(r"(<manifest[^>]*>)", r'\1\n    <uses-permission android:name="' + recht + '"/>', xml, count=1)
+if "OverlayService" not in xml:
+    xml = xml.replace("</application>", """    <service android:name="flutter.overlay.window.flutter_overlay_window.OverlayService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Blase des E&amp;P Analyzers über dem Spiel (vom Nutzer gestartet)"/>
+        </service>
+    </application>""", 1)
+# Empires & Puzzles starten dürfen (Paket-Sichtbarkeit ab Android 11)
+spiel = '<package android:name="com.smallgiantgames.empires"/>'
+if spiel not in xml:
+    if "<queries>" in xml:
+        xml = xml.replace("<queries>", "<queries>\n        " + spiel, 1)
+    else:
+        xml = xml.replace("</manifest>", "    <queries>\n        " + spiel + "\n    </queries>\n</manifest>")
+
 link_intent = ('<intent>\n            <action android:name="android.intent.action.VIEW"/>\n'
                '            <data android:scheme="https"/>\n        </intent>')
 if 'android:scheme="https"' not in xml:
@@ -32,6 +53,16 @@ if 'android:scheme="https"' not in xml:
 
 m.write_text(xml, encoding="utf-8")
 print("AndroidManifest angepasst.")
+
+# flutter_local_notifications braucht „Desugaring“ (neuere Java-Bibliotheken auf alten Androids)
+g = Path("android/app/build.gradle.kts")
+if g.exists():
+    gt = g.read_text(encoding="utf-8")
+    if "isCoreLibraryDesugaringEnabled" not in gt:
+        gt = gt.replace("compileOptions {", "compileOptions {\n        isCoreLibraryDesugaringEnabled = true", 1)
+        gt += '\ndependencies {\n    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")\n}\n'
+        g.write_text(gt, encoding="utf-8")
+        print("Desugaring eingeschaltet.")
 
 # ML Kit Texterkennung: optionale Sprachmodelle (Chinesisch, Japanisch …) sind nicht
 # eingebunden – R8 soll beim Release-Build nicht darüber stolpern.
