@@ -546,8 +546,8 @@ class _KriegLokalSeiteState extends State<KriegLokalSeite> {
           : ListView(padding: const EdgeInsets.fromLTRB(0, 8, 0, 96), children: [
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
-                child: Text(tx('Nur auf diesem Gerät gespeichert. In einer Allianz (Teams → Allianz) sehen alle Mitglieder die Auswertungen.',
-                    'Saved on this device only. In an alliance (Teams → Alliance) all members see the reports.')),
+                child: Text(tx('Nur auf diesem Gerät gespeichert. In einer Allianz (Zentrale → Allianz) sehen alle Mitglieder die Auswertungen.',
+                    'Saved on this device only. In an alliance (Hub → Alliance) all members see the reports.')),
               ),
               for (final (i, k) in l.indexed)
                 Card(
@@ -616,7 +616,7 @@ class _Mitglieder extends StatelessWidget {
               ),
               const SizedBox(height: 10),
               SelectableText(code, style: t.textTheme.headlineSmall?.copyWith(fontFamily: 'monospace', letterSpacing: 3)),
-              Text(tx('In der App unter Teams → Allianz scannen oder den Code eintippen.', 'Scan in the app under Teams → Alliance or type the code.'),
+              Text(tx('In der App unter Zentrale → Allianz scannen oder den Code eintippen.', 'Scan in the app under Hub → Alliance or type the code.'),
                   style: t.textTheme.bodySmall, textAlign: TextAlign.center),
               Wrap(spacing: 8, children: [
                 TextButton.icon(

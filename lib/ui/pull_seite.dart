@@ -3,6 +3,7 @@
 
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
+import 'package:webview_flutter/webview_flutter.dart';
 
 import '../daten/pull_rechner.dart';
 import '../daten/sprache.dart';
@@ -169,7 +170,8 @@ class _PullSeiteState extends State<PullSeite> {
   }
 }
 
-/// Farm-Ratgeber: welche Stufen für eine Element-Kiste am meisten Gegner der Farbe haben
+/// Farm-Ratgeber: der Farming-Guide von empuzzled direkt in der App
+/// (Truhen/Element-Kisten, Ressourcen, Avatare, Drachen – mit Saison-Auswahl)
 class FarmSeite extends StatefulWidget {
   const FarmSeite({super.key});
 
@@ -178,59 +180,106 @@ class FarmSeite extends StatefulWidget {
 }
 
 class _FarmSeiteState extends State<FarmSeite> {
-  final Set<String> _wahl = {'red'};
-  bool _taeglich = false;
+  static const _url = 'https://empuzzled.com/farming-guide/';
+  late final WebViewController _web;
+  int _fortschritt = 0;
+  bool _fehler = false;
 
-  Map<String, (String, Color)> get _farben => {
-    'red': (tx('Feuer (rot)', 'Fire (red)'), Colors.red),
-    'blue': (tx('Eis (blau)', 'Ice (blue)'), Colors.blue),
-    'green': (tx('Natur (grün)', 'Nature (green)'), Colors.green),
-    'yellow': (tx('Heilig (gelb)', 'Holy (yellow)'), Colors.amber),
-    'purple': (tx('Finster (lila)', 'Dark (purple)'), Colors.purple),
-  };
+  @override
+  void initState() {
+    super.initState();
+    _web = WebViewController()
+      ..setJavaScriptMode(JavaScriptMode.unrestricted)
+      ..setBackgroundColor(const Color(0xFF0F172A))
+      ..setNavigationDelegate(NavigationDelegate(
+        onProgress: (p) => mounted ? setState(() => _fortschritt = p) : null,
+        onWebResourceError: (e) {
+          if (e.isForMainFrame ?? true) setState(() => _fehler = true);
+        },
+        // Links auf andere Seiten im Browser öffnen, empuzzled bleibt in der App
+        onNavigationRequest: (r) {
+          final u = Uri.tryParse(r.url);
+          if (u != null && !u.host.endsWith('empuzzled.com')) {
+            launchUrl(u, mode: LaunchMode.externalApplication);
+            return NavigationDecision.prevent;
+          }
+          return NavigationDecision.navigate;
+        },
+      ))
+      ..loadRequest(Uri.parse(_url));
+  }
 
   @override
   Widget build(BuildContext context) {
     final t = Theme.of(context);
-    final elem = [if (_taeglich) 'daily', ..._wahl].join(',');
-    final url = 'https://empuzzled.com/farming-guide?elem=${Uri.encodeComponent(elem)}';
-    return Scaffold(
-      appBar: AppBar(title: Text(tx('Element-Kiste farmen', 'Farm an element chest'))),
-      body: ListView(padding: const EdgeInsets.all(16), children: [
-        Text(
-          tx('Für eine Element-Kiste musst du Gegner einer Farbe besiegen. Wähl die Farbe deiner Kiste – empuzzled zeigt dann je Saison die Stufen mit den meisten Gegnern dieser Farbe.',
-              'For an element chest you have to defeat enemies of one color. Pick your chest color – empuzzled then shows the stages with the most enemies of that color per season.'),
-        ),
-        const SizedBox(height: 12),
-        Wrap(spacing: 6, runSpacing: 4, children: [
-          for (final e in _farben.entries)
-            FilterChip(
-              avatar: CircleAvatar(backgroundColor: e.value.$2, radius: 7),
-              label: Text(e.value.$1),
-              selected: _wahl.contains(e.key),
-              onSelected: (v) => setState(() => v ? _wahl.add(e.key) : _wahl.remove(e.key)),
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (weg, _) async {
+        if (weg) return;
+        if (await _web.canGoBack()) {
+          await _web.goBack();
+        } else if (context.mounted) {
+          Navigator.pop(context);
+        }
+      },
+      child: Scaffold(
+        appBar: AppBar(
+          title: Text(tx('Farm-Ratgeber', 'Farming guide')),
+          actions: [
+            IconButton(
+              tooltip: tx('Neu laden', 'Reload'),
+              icon: const Icon(Icons.refresh),
+              onPressed: () {
+                setState(() => _fehler = false);
+                _web.reload();
+              },
             ),
-          FilterChip(
-            label: Text(tx('Tägliche Herausforderung', 'Daily challenge')),
-            selected: _taeglich,
-            onSelected: (v) => setState(() => _taeglich = v),
+            IconButton(
+              tooltip: tx('Im Browser öffnen', 'Open in browser'),
+              icon: const Icon(Icons.open_in_new),
+              onPressed: () async {
+                final u = await _web.currentUrl() ?? _url;
+                await launchUrl(Uri.parse(u), mode: LaunchMode.externalApplication);
+              },
+            ),
+          ],
+          bottom: _fortschritt < 100
+              ? PreferredSize(preferredSize: const Size.fromHeight(3), child: LinearProgressIndicator(value: _fortschritt / 100))
+              : null,
+        ),
+        body: Column(children: [
+          Container(
+            width: double.infinity,
+            color: t.colorScheme.surfaceContainerHighest,
+            padding: const EdgeInsets.fromLTRB(12, 6, 12, 6),
+            child: Text(
+              tx('Truhe/Gegnerfarbe und Saison wählen – darunter stehen die Stufen mit den meisten passenden Gegnern. Daten & Seite: empuzzled.com',
+                  'Pick chest/enemy color and season – below you get the stages with the most matching enemies. Data & page: empuzzled.com'),
+              style: t.textTheme.bodySmall,
+            ),
+          ),
+          Expanded(
+            child: _fehler
+                ? Center(
+                    child: Padding(
+                      padding: const EdgeInsets.all(24),
+                      child: Column(mainAxisSize: MainAxisSize.min, children: [
+                        Text(tx('Seite konnte nicht geladen werden – Internet prüfen.', 'Page could not be loaded – check the internet.'),
+                            textAlign: TextAlign.center),
+                        TextButton(
+                          onPressed: () {
+                            setState(() => _fehler = false);
+                            _web.loadRequest(Uri.parse(_url));
+                          },
+                          child: Text(tx('Nochmal', 'Retry')),
+                        ),
+                      ]),
+                    ),
+                  )
+                : WebViewWidget(controller: _web),
           ),
         ]),
-        const SizedBox(height: 16),
-        FilledButton.icon(
-          onPressed: _wahl.isEmpty && !_taeglich ? null : () => launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication),
-          icon: const Icon(Icons.open_in_new),
-          label: Text(tx('Beste Stufen anzeigen', 'Show best stages')),
-        ),
-        const SizedBox(height: 16),
-        Text(
-          tx('Tipps: Nimm eine Stufe, die du ohne Items sicher schaffst – Energie pro Gegner zählt mehr als die Stufe selbst.',
-              'Tips: pick a stage you beat safely without items – energy per enemy matters more than the stage itself.'),
-          style: t.textTheme.bodySmall,
-        ),
-        const SizedBox(height: 8),
-        Text(tx('Daten: empuzzled.com', 'Data: empuzzled.com'), style: t.textTheme.bodySmall?.copyWith(color: t.disabledColor)),
-      ]),
+      ),
     );
   }
 }

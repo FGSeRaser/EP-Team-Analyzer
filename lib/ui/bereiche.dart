@@ -21,7 +21,14 @@ class _Eintrag {
   final IconData icon;
   final String titel, text;
   final Widget Function() seite;
-  const _Eintrag(this.icon, this.titel, this.text, this.seite);
+  final bool kopf; // Zwischenüberschrift
+  const _Eintrag(this.icon, this.titel, this.text, this.seite) : kopf = false;
+  const _Eintrag.kopf(this.titel)
+      : icon = Icons.label,
+        text = '',
+        seite = _leer,
+        kopf = true;
+  static Widget _leer() => const SizedBox();
 }
 
 class _Bereich extends StatelessWidget {
@@ -38,6 +45,13 @@ class _Bereich extends StatelessWidget {
         padding: const EdgeInsets.all(12),
         children: [
           for (final e in eintraege)
+            if (e.kopf)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(4, 8, 4, 8),
+                child: Text(e.titel.toUpperCase(),
+                    style: t.textTheme.labelLarge?.copyWith(color: t.colorScheme.primary, letterSpacing: 1.5)),
+              )
+            else
             Card(
               margin: const EdgeInsets.only(bottom: 12),
               child: InkWell(
@@ -75,14 +89,8 @@ class TeamsBereich extends StatelessWidget {
   const TeamsBereich({super.key, required this.db});
 
   @override
-  Widget build(BuildContext context) => _Bereich(tx('Teams', 'Teams'), [
-        _Eintrag(
-          Icons.auto_awesome,
-          tx('Team-Builder', 'Team builder'),
-          tx('Beste Teams aus deinen Helden für Verteidigung, Angriff, Krieg und Titan.',
-              'Best teams from your heroes for defense, attack, war and titans.'),
-          () => TeamBuilderSeite(db: db),
-        ),
+  Widget build(BuildContext context) => _Bereich(tx('Zentrale', 'Hub'), [
+        _Eintrag.kopf(tx('Allianz', 'Alliance')),
         _Eintrag(
           Icons.groups,
           tx('Allianz', 'Alliance'),
@@ -98,25 +106,27 @@ class TeamsBereich extends StatelessWidget {
           () => const KriegLokalSeite(),
         ),
         _Eintrag(
+          Icons.forum,
+          tx('Chat-Tool', 'Chat tool'),
+          tx('Allianz-Nachricht, Rekrutierung & Co. mit Farben und Emotes schreiben, Vorschau sehen, speichern und kopieren.',
+              'Write alliance messages, recruiting & more with colors and emotes, preview, save and copy.'),
+          () => const ChatToolSeite(),
+        ),
+
+        _Eintrag.kopf(tx('Teams', 'Teams')),
+        _Eintrag(
+          Icons.auto_awesome,
+          tx('Team-Builder', 'Team builder'),
+          tx('Beste Teams aus deinen Helden für Verteidigung, Angriff, Krieg und Titan.',
+              'Best teams from your heroes for defense, attack, war and titans.'),
+          () => TeamBuilderSeite(db: db),
+        ),
+        _Eintrag(
           Icons.bookmarks,
           tx('Meine Teams', 'My teams'),
           tx('Gespeicherte Teams ändern, Helden tauschen oder neue Helden einplanen. Warnt bei doppelten Helden im Krieg.',
               'Edit saved teams, swap heroes or plan new ones. Warns about duplicate heroes in war.'),
           () => MeineTeamsSeite(db: db),
-        ),
-        _Eintrag(
-          Icons.trending_up,
-          tx('Ausbau-Planer', 'Upgrade planner'),
-          tx('Wen solltest du als Nächstes leveln? Mit Aufstiegen, Materialien und was es deinen Teams bringt.',
-              'Who to level next? With ascensions, materials and what it brings your teams.'),
-          () => AusbauSeite(db: db),
-        ),
-        _Eintrag(
-          Icons.military_tech,
-          tx('Embleme verteilen', 'Assign emblems'),
-          tx('Je Klasse: wer Embleme zuerst bekommt und welcher Talentweg passt.',
-              'Per class: who gets emblems first and which talent path fits.'),
-          () => EmblemeSeite(db: db),
         ),
         _Eintrag(
           Icons.psychology,
@@ -131,6 +141,7 @@ class TeamsBereich extends StatelessWidget {
           tx('5 Helden selbst wählen und Stärken und Lücken sehen.', 'Pick 5 heroes yourself and see strengths and gaps.'),
           () => TeamCheck(db: db),
         ),
+        _Eintrag.kopf(tx('Helden & Ausbau', 'Heroes & upgrades')),
         _Eintrag(
           Icons.account_tree,
           'Hero-Analyser',
@@ -139,11 +150,18 @@ class TeamsBereich extends StatelessWidget {
           () => HeldAnalyseSeite(db: db),
         ),
         _Eintrag(
-          Icons.forum,
-          tx('Chat-Tool', 'Chat tool'),
-          tx('Allianz-Nachricht, Rekrutierung & Co. mit Farben und Emotes schreiben, Vorschau sehen, speichern und kopieren.',
-              'Write alliance messages, recruiting & more with colors and emotes, preview, save and copy.'),
-          () => const ChatToolSeite(),
+          Icons.trending_up,
+          tx('Ausbau-Planer', 'Upgrade planner'),
+          tx('Wen solltest du als Nächstes leveln? Mit Aufstiegen, Materialien und was es deinen Teams bringt.',
+              'Who to level next? With ascensions, materials and what it brings your teams.'),
+          () => AusbauSeite(db: db),
+        ),
+        _Eintrag(
+          Icons.military_tech,
+          tx('Embleme verteilen', 'Assign emblems'),
+          tx('Je Klasse: wer Embleme zuerst bekommt und welcher Talentweg passt.',
+              'Per class: who gets emblems first and which talent path fits.'),
+          () => EmblemeSeite(db: db),
         ),
       ]);
 }
@@ -176,8 +194,9 @@ class WissenBereich extends StatelessWidget {
         ),
         _Eintrag(
           Icons.inventory_2,
-          tx('Element-Kiste farmen', 'Farm an element chest'),
-          tx('Wo es die meisten Gegner deiner Kisten-Farbe gibt.', 'Where to find the most enemies of your chest color.'),
+          tx('Farm-Ratgeber', 'Farming guide'),
+          tx('Beste Stufen für Element-Kisten, Ressourcen, Avatare und Drachen (empuzzled).',
+              'Best stages for element chests, resources, avatars and dragons (empuzzled).'),
           () => const FarmSeite(),
         ),
       ]);

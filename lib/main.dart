@@ -223,7 +223,7 @@ class _StartseiteState extends State<Startseite> {
             destinations: [
               NavigationDestination(icon: const Icon(Icons.people), label: tx('Helden', 'Heroes')),
               NavigationDestination(icon: const Icon(Icons.inventory_2), label: tx('Meine', 'Mine')),
-              NavigationDestination(icon: const Icon(Icons.groups), label: 'Teams'),
+              NavigationDestination(icon: const Icon(Icons.dashboard_customize), label: tx('Zentrale', 'Hub')),
               NavigationDestination(icon: const Icon(Icons.school), label: tx('Wissen', 'Knowledge')),
               NavigationDestination(
                 icon: ValueListenableBuilder<int>(
