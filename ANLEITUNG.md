@@ -2,113 +2,59 @@
 
 Von **FGSeRaser** – [github.com/FGSeRaser](https://github.com/FGSeRaser)
 
-Diese Anleitung erklärt alles: vom Hochladen auf GitHub über die fertige APK bis zur Bedienung der App.
-Du brauchst **kein Flutter auf deinem PC** – GitHub baut die App für dich.
+Diese Anleitung erklärt alles vom Installieren bis zur letzten Funktion. Du brauchst nur ein Android-Handy oder -Tablet.
 
 ---
 
 ## Inhalt
 
-1. [Was du brauchst](#1-was-du-brauchst)
-2. [Projekt auf GitHub hochladen](#2-projekt-auf-github-hochladen)
-3. [GitHub einmalig einstellen](#3-github-einmalig-einstellen)
-4. [APK bauen lassen und herunterladen](#4-apk-bauen-lassen-und-herunterladen)
-5. [App auf dem Handy installieren](#5-app-auf-dem-handy-installieren)
-6. [Die App benutzen](#6-die-app-benutzen)
-7. [Helden per Screenshot einlesen – so klappt es am besten](#7-helden-per-screenshot-einlesen)
-8. [Updates: neue Helden und neue App-Versionen](#8-updates)
-9. [Sicherung deiner Sammlung](#9-sicherung-deiner-sammlung)
-10. [Wenn etwas nicht klappt](#10-wenn-etwas-nicht-klappt)
-11. [Wichtig zu wissen](#11-wichtig-zu-wissen)
-12. [Für später: lokal am PC bauen](#12-für-später-lokal-am-pc-bauen)
+1. [Installieren](#1-installieren)
+2. [Überblick: die Reiter](#2-überblick-die-reiter)
+3. [Helden](#3-helden)
+4. [Meine – deine Sammlung](#4-meine--deine-sammlung)
+5. [Helden per Screenshot einlesen](#5-helden-per-screenshot-einlesen)
+6. [Zentrale](#6-zentrale)
+7. [Wissen](#7-wissen)
+8. [News](#8-news)
+9. [Empires – Spielen mit Analyzer-Blase](#9-empires--spielen-mit-analyzer-blase)
+10. [Updates](#10-updates)
+11. [Sicherung](#11-sicherung)
+12. [Wenn etwas nicht klappt](#12-wenn-etwas-nicht-klappt)
+13. [Wichtig zu wissen](#13-wichtig-zu-wissen)
+14. [Für Entwickler](#14-für-entwickler)
 
 ---
 
-## 1. Was du brauchst
+## 1. Installieren
 
-- Einen **GitHub-Account** (hast du: FGSeRaser)
-- Einen **PC** zum Hochladen (am Handy geht das Hochladen von Ordnern schlecht)
-- Ein **Android-Handy** (ab Android 7 sollte reichen)
-- Die Datei **EP-Team-Analyzer.zip**
+1. Auf dem Handy die Seite **[Releases](https://github.com/FGSeRaser/EP-Team-Analyzer/releases/latest)** öffnen und die **`.apk`** herunterladen.
+2. Die Datei antippen (z. B. in „Downloads“).
+3. Android fragt nach **„Unbekannte Apps installieren“** → für den Browser bzw. die Dateien-App **erlauben**.
+4. **„Installieren“** antippen.
+5. Warnt **Google Play Protect** („App wurde nicht erkannt“): **„Mehr Details“ → „Trotzdem installieren“**. Das passiert bei jeder App, die nicht aus dem Play Store kommt.
 
-## 2. Projekt auf GitHub hochladen
+Die App heißt auf dem Handy **„E&P Analyzer“**. Ab Android 7 läuft sie, für die Blase über dem Spiel empfiehlt sich Android 10 oder neuer.
 
-### Weg A – im Browser (am einfachsten)
+## 2. Überblick: die Reiter
 
-1. ZIP auf dem PC **entpacken**. Du bekommst den Ordner `ep_team_analyzer`.
-2. Auf github.com oben rechts auf **„+“ → „New repository“**.
-3. Name: zum Beispiel `EP-Team-Analyzer`
-   - **Public** auswählen (die Daten von HeroPlan stehen unter GPL – öffentlich passt dazu; außerdem sind GitHub Actions für öffentliche Repos kostenlos)
-   - **Keinen** Haken bei „Add a README“, „.gitignore“ oder „License“ (ist alles schon dabei)
-   - **„Create repository“** klicken
-4. Auf der leeren Repo-Seite auf den Link **„uploading an existing file“** klicken.
-5. Den **Inhalt** des Ordners `ep_team_analyzer` (nicht den Ordner selbst!) ins Browserfenster ziehen.
-   - Wichtig: Der Ordner **`.github`** muss mit hoch. Er beginnt mit einem Punkt und ist im Windows-Explorer evtl. versteckt.
-     → Im Explorer oben auf **„Anzeigen“ → „Ausgeblendete Elemente“** einschalten.
-   - Prüfe nach dem Hochziehen in der Liste, dass `.github/workflows/apk.yml` und `.github/workflows/daten.yml` dabei sind.
-6. Unten auf **„Commit changes“** klicken.
+Unten gibt es sieben Reiter:
 
-### Weg B – mit Git (wenn du Git installiert hast)
+| Reiter | Wofür |
+|---|---|
+| 👥 **Helden** | alle Helden des Spiels nachschlagen |
+| 📦 **Meine** | deine Sammlung (Helden und Truppen) |
+| 🧭 **Zentrale** | Teams bauen und speichern, Gegner-Analyse, Kriegsauswertung, Talent-, Ausbau- und Emblem-Planer |
+| 📖 **Wissen** | Effekte & Konter, Truppen, Zieh-Rechner, Farm-Ratgeber |
+| 📰 **News** | Geschenkcodes, Events, kommende Helden, offizielle News |
+| ℹ️ **Info** | Sprache, Datenstand, Updates |
+| 🎮 **Empires** | Spiel starten mit Analyzer-Blase |
 
-Im entpackten Ordner `ep_team_analyzer` eine Eingabeaufforderung öffnen:
+## 3. Helden
 
-```bash
-git init
-git add .
-git commit -m "E&P Team-Analyzer v0.3"
-git branch -M main
-git remote add origin https://github.com/FGSeRaser/EP-Team-Analyzer.git
-git push -u origin main
-```
+Alle Helden des Spiels mit Werten, Fähigkeiten und Passiven – auf Deutsch oder Englisch.
 
-## 3. GitHub einmalig einstellen
-
-Damit der wöchentliche Daten-Update-Workflow neue Helden **selbst ins Repo schreiben** darf:
-
-1. Im Repo auf **„Settings“** (Zahnrad oben).
-2. Links **„Actions“ → „General“**.
-3. Ganz unten bei **„Workflow permissions“**: **„Read and write permissions“** auswählen.
-4. **„Save“** klicken.
-
-Falls oben im Tab **„Actions“** eine Meldung kommt, dass Workflows aktiviert werden müssen: auf
-**„I understand my workflows, go ahead and enable them“** klicken.
-
-## 4. APK bauen lassen und herunterladen
-
-Der Bau startet **automatisch nach jedem Hochladen**.
-
-1. Im Repo oben auf den Tab **„Actions“**.
-2. Links **„APK bauen“** auswählen. Oben steht der laufende Durchlauf (gelber Kreis = läuft).
-3. Warten, bis ein **grüner Haken** erscheint. Das dauert beim ersten Mal ca. **10–15 Minuten**, danach meist 5–8.
-4. Auf den Durchlauf klicken, ganz nach unten scrollen zu **„Artifacts“**.
-5. **„EP-Team-Analyzer-APK“** herunterladen. Das ist eine ZIP-Datei.
-6. ZIP entpacken → darin liegt **`app-release.apk`**.
-7. Die APK aufs Handy bringen (USB-Kabel, Google Drive, E-Mail an dich selbst, Telegram an dich selbst …).
-
-> Tipp: Du kannst den Bau auch von Hand starten: **Actions → „APK bauen“ → „Run workflow“**.
-> Artifacts werden von GitHub nach 90 Tagen gelöscht – dann einfach neu bauen lassen.
-
-**Roter Kreis statt grünem Haken?** → siehe [Abschnitt 10](#10-wenn-etwas-nicht-klappt).
-
-## 5. App auf dem Handy installieren
-
-1. Auf dem Handy die **`app-release.apk`** antippen (z. B. im Ordner „Downloads“ in der App „Dateien“).
-2. Android fragt nach **„Unbekannte Apps installieren“** → für die App, mit der du die Datei öffnest
-   (z. B. „Dateien“ oder Chrome), **erlauben**.
-3. **„Installieren“** antippen.
-4. Falls **Google Play Protect** warnt („App wurde nicht erkannt“): **„Mehr Details“ → „Trotzdem installieren“**.
-   Das passiert bei jeder App, die nicht aus dem Play Store kommt.
-5. Die App heißt auf dem Handy **„E&P Analyzer“**.
-
-## 6. Die App benutzen
-
-Unten gibt es fünf Bereiche: **Helden, Meine, Teams, Wissen, Info**.
-
-### 👥 Helden
-Alle Helden des Spiels mit Werten, Fähigkeiten und Passiven auf Deutsch.
-
-- **Suchen**: oben Name, Titel oder Fähigkeitsname eintippen
-- **Filtern**: Sterne, Farbe, „Kostüme“, „Kommende“ (noch nicht erschienene Helden), „Meine“ (nur deine)
+- **Suchen**: Name, Titel oder Fähigkeitsname eintippen
+- **Filtern**: Sterne, Farbe, „Kostüme“, „Kommende“ (noch nicht erschienen), „Meine“ (nur deine)
 - **„Effekte“-Knopf**: z. B. alle Helden mit *Bannen* UND *Reinigen*
 - **Sortieren**: Symbol oben rechts (Kraft, Name, Neueste, Angriff …)
 - **Held antippen** → Detailseite:
@@ -117,12 +63,14 @@ Alle Helden des Spiels mit Werten, Fähigkeiten und Passiven auf Deutsch.
   - **„Was er kann“** – antippen zeigt alle Helden mit diesem Effekt
   - **„Hilft dem Team gegen“** (echter Konter) und **„Federt ab“** (mildert nur)
   - **„Wird ausgehebelt durch“** – womit Gegner seine Stärke kontern
+  - **„Passende Truppen“** – epische und legendäre Truppen für Angriff, Verteidigung und Titan
   - **„Zur Sammlung“** unten rechts
 
-### 📦 Meine
-Deine eigene Heldensammlung. Über **„Helden hinzufügen“**:
+## 4. Meine – deine Sammlung
 
-1. **Screenshots einlesen** – siehe [Abschnitt 7](#7-helden-per-screenshot-einlesen)
+Über **„Helden hinzufügen“**:
+
+1. **Screenshots einlesen** – siehe [Abschnitt 5](#5-helden-per-screenshot-einlesen)
 2. **Namen eintippen** – eine Zeile pro Held, z. B.
    ```
    Vivica
@@ -132,193 +80,198 @@ Deine eigene Heldensammlung. Über **„Helden hinzufügen“**:
    Tippfehler und englische Namen sind egal.
 3. **Aus der Datenbank wählen** – Helden antippen (grüner Haken), dann oben **„Fertig“**
 
-Danach kommt immer die **Prüf-Seite**: Für jeden Fund siehst du bis zu 5 Vorschläge.
-Orange **„Unsicher – bitte prüfen“** heißt: kurz draufschauen. Mit **„Anderer …“** wählst du selbst.
-Unten rechts **„… übernehmen“**.
+Danach kommt die **Prüf-Seite** mit bis zu 5 Vorschlägen je Fund. Orange **„Unsicher – bitte prüfen“** heißt: kurz draufschauen. Mit **„Anderer …“** wählst du selbst, unten rechts **„… übernehmen“**.
 
-Einen Helden in „Meine“ **antippen**, um Anzahl, Aufstiegsstufe, Level, Limit Break und Talent zu ändern
-oder ihn zu entfernen.
+**Einen Helden antippen**, um Anzahl, Aufstiegsstufe, Level, Limit Break, Talent und Kostüm-Stufen zu ändern. Je genauer das stimmt, desto besser werden Team-Builder und Ausbau-Planer – sie rechnen mit den echten Werten deiner Helden.
 
-**Sammlungs-Check** (aufklappen): zeigt für jede gegnerische Gefahr, wie viele deiner Helden sie kontern.
-- 🔴 rot = keiner deiner Helden hilft
-- 🟠 orange = nur abgefedert
-- 🟡 gelb = 1–2 Konter
-- 🟢 grün = gut abgedeckt
-Antippen zeigt die Helden – und wenn dir etwas fehlt, welche Helden helfen würden.
+**Meine Truppen**: deine epischen und legendären Truppen eintragen. Der Team-Builder verteilt sie dann auf die Teams.
 
-### 🛡️ Teams
-Drei Werkzeuge:
+**Sammlungs-Check** (aufklappen): für jede gegnerische Gefahr, wie viele deiner Helden sie kontern –
+🔴 keiner · 🟠 nur abgefedert · 🟡 1–2 Konter · 🟢 gut abgedeckt. Antippen zeigt die Helden und welche dir fehlen.
 
-**Team-Builder** – baut aus *deinen* Helden die besten 5er-Teams:
-1. Modus wählen: **Verteidigung**, **Angriff / Raid**, **Krieg (6 Teams)** oder **Titan**
-2. Bei Titan die **Farbe des Titanen** wählen (die App nimmt dann Helden mit Farbvorteil)
-3. **„Teams bauen“** – du bekommst das beste Team plus Alternativen mit Stärken (✔) und Schwächen (⚠)
-4. Bei Verteidigung steht die **Aufstellung** dabei (Flanke, Flügel, Tank in der Mitte …)
-5. Bei Krieg: 6 Teams, jeder Held nur einmal
+## 5. Helden per Screenshot einlesen
 
-**Gegner-Analyse** – „Mit welchen Helden schlage ich dieses Team?“
-1. **„Screenshot vom Gegnerteam“** (z. B. vom Raid oder aus dem Krieg) – oder die 5 Plätze antippen und Helden wählen
-2. Prüfen, ob alle 5 stimmen (antippen = ändern). Mitte = Tank
-3. **„Beste Teams gegen diesen Gegner“** – die App zeigt deine besten Teams mit **geschätzter Gewinnchance in %**
-   und erklärt warum (Farbvorteil gegen den Tank, welche Gegner-Effekte du konterst, wo du keine Antwort hast)
+### Screenshots machen
 
-> Die Prozentzahl ist eine **Schätzung** (Stärke, Farben, Konter, Heilung) – kein Kampfsimulator.
-> Steinglück und Truppen/Embleme des Gegners kann die App nicht kennen.
-
-**Team-Check** – 5 Helden selbst wählen und Stärken/Lücken sehen (auch aus dem Builder heraus: „Im Team-Check öffnen“).
-
-### 📖 Wissen
-- **Effekte & Konter**: Konter-Tabelle und alle Effekte mit Anzahl Helden
-- **Truppen**: alle Truppenarten (Mana, Krit, Magie, Styx, Ninja) mit Stufen, alle 20 legendären Truppen nach Klasse
-
-Auf jeder **Heldenseite** steht jetzt auch **„Passende Truppen“**: welche epische Truppe für Angriff/Krieg,
-Verteidigung und Titan, welche legendären Truppen zur Klasse passen und ab wie viel Mana-Bonus der Held einen Stein schneller ist.
-
-### ℹ️ Info
-**Sprache umschalten (Deutsch / English)**, Stand der Datenbank, Datenquelle, Link zu deinem GitHub.
-
-## 7. Helden per Screenshot einlesen
-
-### So machst du die Screenshots
-
-1. Im Spiel: **Helden → Heldenliste** öffnen (die Ansicht mit 5 Karten nebeneinander, Name und STÄRKE unter jedem Bild).
+1. Im Spiel **Helden → Heldenliste** öffnen (5 Karten nebeneinander, Name und STÄRKE unter jedem Bild).
 2. Am besten **nach Stärke sortiert** lassen.
-3. **Screenshot** machen (meist Power + Leiser gleichzeitig).
-4. **Ein Stück weiterscrollen** – ruhig mit Überlappung – nächster Screenshot.
-5. Wiederholen, bis du durch bist.
+3. **Screenshot** machen, **ein Stück weiterscrollen** (Überlappung ist okay), nächster Screenshot – bis du durch bist.
 
-### So liest du sie ein
+### Einlesen
 
-1. In der App: **Meine → Helden hinzufügen → Screenshots einlesen**.
-2. **„Screenshots auswählen“** → alle Bilder auf einmal markieren.
-3. Die App erkennt jedes Bild (ein paar Sekunden pro Bild). Unter jedem Bild siehst du das Raster:
-   - **grüne Kästchen** = Held erkannt
-   - **graue Kästchen** = nichts erkannt (z. B. Kopfzeile – das ist richtig so)
-4. Liegen die Kästchen **nicht auf den Gesichtern**: **„Raster anpassen“** antippen und mit den Reglern verschieben,
-   bis jedes Kästchen ein Gesicht umrahmt → **„Übernehmen“**.
-5. Unten **„… Helden prüfen“** antippen.
-6. Auf der Prüf-Seite:
-   - **„gelesen: Labblub ✓“** = Name unter der Karte passt zum Bild – sehr sicher
+1. **Meine → Helden hinzufügen → Screenshots einlesen → „Screenshots auswählen“** – alle Bilder auf einmal markieren.
+2. Unter jedem Bild siehst du das Raster: **grün** = Held erkannt, **grau** = nichts (z. B. Kopfzeile – richtig so).
+3. Liegen die Kästchen nicht auf den Gesichtern: **„Raster anpassen“** und verschieben → **„Übernehmen“**.
+4. **„… Helden prüfen“** → Prüf-Seite:
+   - **„gelesen: Name ✓“** = Name unter der Karte passt zum Bild – sehr sicher
    - **LVL / Talent / Stärke** werden mit übernommen
-   - Schalter **„Screenshots überlappen“** an lassen: gleicher Held mit gleicher Stärke zählt nur einmal,
-     gleicher Held mit **anderer** Stärke (z. B. zwei Chitrangadas) zählt doppelt
-   - Schalter **„Schon vorhandene nicht doppelt zählen“** an lassen, wenn du später nochmal scannst
-7. **„… übernehmen“** – fertig.
-
-### Was erkannt wird
+   - **„Screenshots überlappen“** anlassen: gleicher Held mit gleicher Stärke zählt nur einmal
+   - **„Schon vorhandene nicht doppelt zählen“** anlassen, wenn du später nochmal scannst
+5. **„… übernehmen“** – fertig.
 
 | Was | Woher | Hinweis |
 |---|---|---|
-| Welcher Held / welches Kostüm | Gesicht (Porträt) | funktioniert immer, auch ohne Text |
+| Held / Kostüm | Gesicht (Porträt) | klappt auch ohne Text |
 | Name | Texterkennung | bestätigt das Porträt |
 | Level → Stufe & Limit Break | „LVL 90“ | 90 = LB2, 85 = LB1, 80 = max ohne LB |
 | Talent | Zahl im Abzeichen | 1–25 |
-| Stärke | Zahl unter „STÄRKE“ | inklusive Embleme und Kostüm, wird in „Meine“ angezeigt |
-| Trainer-Helden | Gesicht | werden automatisch übersprungen |
+| Stärke | Zahl unter „STÄRKE“ | inklusive Embleme und Kostüm |
+| Trainer-Helden | Gesicht | werden übersprungen |
 
 Alles läuft **auf dem Handy** – es werden **keine Bilder hochgeladen**.
 
-## 8. Updates
+## 6. Zentrale
 
-### Neue Helden (automatisch)
-Der Workflow **„Heldendaten aktualisieren“** läuft **jeden Montag früh** von selbst:
-er holt die neuesten Daten von HeroPlan, baut die Datenbank neu und – wenn es neue Helden gibt –
-startet danach automatisch einen neuen APK-Bau.
+### Allianz-Werkzeuge
 
-Von Hand starten: **Actions → „Heldendaten aktualisieren“ → „Run workflow“**.
+**Kriegsauswertung** – die Kriegstabelle eurer Allianz verstehen:
+1. **„Krieg eintragen“** → **Screenshot** der Tabelle wählen, **„Einfügen“** (Tabelle vorher in Excel, Discord oder LINE kopieren) oder von Hand eintragen.
+2. Zahlen kurz prüfen (beim Screenshot kann sich mal eine Ziffer verlesen) → **Speichern**.
+3. Die App rechnet **Defs/Defeat, Points/Def, Points/Att und +/-** selbst, bewertet jeden Spieler („starke Verteidigung“, „Angriffe vermutlich verpasst“ …) und erklärt unter **„Was bedeuten die Spalten?“** jede Spalte.
+4. Spaltenkopf antippen = sortieren. Oben **„Zusammenfassung kopieren“** → im Allianz-Chat einfügen.
 
-### Neue App-Version installieren – direkt in der App
-Jeder Build legt auf GitHub automatisch ein **Release** mit der APK an (Reiter „Releases“ im Repo).
+**Chat-Tool** – Texte mit Farben, Größe und Emotes für den Spiel-Chat. Startet leer, du legst deine eigenen Vorlagen an.
 
-- Die App schaut **beim Start** (höchstens einmal am Tag) nach, ob es eine neuere Version gibt,
-  und zeigt dann **„Neue Version verfügbar“** mit den Änderungen.
-- Von Hand: **Info → „Nach Updates suchen“**.
-- **„Jetzt aktualisieren“** lädt die APK herunter (mit Fortschritt) und öffnet die Installation.
-  Dort einmal auf **„Installieren“** tippen – das verlangt Android aus Sicherheitsgründen immer.
-- Beim **allerersten** Update fragt Android, ob die App „Apps installieren“ darf → **erlauben**.
-- Deine Sammlung bleibt erhalten.
-- Abschalten: **Info → „Beim Start automatisch prüfen“**.
+### Teams
 
-Ohne App geht es weiterhin über **Actions → Artifacts** oder direkt unter **Releases** im Repo.
+**Team-Builder** – baut aus *deinen* Helden die besten 5er-Teams:
+1. Modus: **Verteidigung**, **Angriff / Raid**, **Krieg (6 Teams)** oder **Titan** (Farbe des Titanen wählen)
+2. Optional **Sterne** und **Farbwahl**: Muster wie 3-2, 2-2-1 oder 3-1-1 – je Gruppe eine feste Farbe oder „beliebig“
+3. **„Teams bauen“** → bestes Team plus Alternativen mit Stärken (✔) und Schwächen (⚠)
 
-> Das klappt, weil jede APK mit demselben Schlüssel signiert wird (Ordner `android-signatur`).
-> **Diesen Ordner nicht löschen** – sonst muss die alte App erst deinstalliert werden, und dabei geht die Sammlung verloren.
+Der Builder achtet auf **echte Leben, Verteidigung und Angriff**: alte oder kaum gelevelte Helden, die nach einem Treffer umfallen, fliegen raus – dann steht „zu schwach“ bei den Schwächen. Bei Verteidigung steht die **Aufstellung** dabei (Flanke, Flügel, Tank in der Mitte), bei Krieg ist jeder Held nur einmal dabei.
 
-## 9. Sicherung deiner Sammlung
+**Meine Teams** – Teams speichern und planen:
+- Im Team-Builder bei einem Team **„Öffnen & speichern“**, Namen und Zweck (Verteidigung, Angriff, Krieg, Titan) wählen.
+- Gespeichertes Team öffnen → Helden **tauschen** oder Helden **einplanen**, die du noch nicht hast. Held antippen → Ziel-Ausbau einstellen (z. B. LB1, +20 Talent). Unter dem Bild steht dann „geplant“ oder „Ziel“.
+- Steckt ein Held in zwei Kriegsteams, warnt die App.
 
-Die Sammlung liegt nur auf deinem Handy. So sicherst du sie:
+**Gegner-Analyse** – „Mit welchen Helden schlage ich dieses Team?“
+1. **„Screenshot vom Gegnerteam“** – oder die 5 Plätze antippen und Helden wählen (Mitte = Tank)
+2. **„Beste Teams gegen diesen Gegner“** → deine besten Teams mit **geschätzter Gewinnchance** und Begründung
+
+> Die Prozentzahl ist eine **Schätzung** (Stärke, Farben, Konter, Heilung) – kein Kampfsimulator. Steinglück und die Truppen/Embleme des Gegners kennt die App nicht.
+
+**Team-Check** – 5 beliebige Helden prüfen: Stärken, Lücken, Hinweise.
+
+### Helden & Ausbau
+
+**Hero-Analyser (Talent-Planer)** in vier Schritten:
+1. Held wählen
+2. **Position** wählen – jede ist mit „beste“, „gut“ oder „schwach“ markiert. Ist sie schwach, sagt die App, welche besser wäre („Auf Flügel umstellen“).
+3. **Angriff, Verteidigung oder Titan**
+4. **Bester Talentweg** – welche Abzweigung an welcher Gabel, mit Begründung
+
+**Ausbau-Planer** – „Wen soll ich als Nächstes leveln?“: Rangliste mit Punkten, was es deinen Teams bringt, dazu Aufstiege, Level, Material-Sorte und Werte vorher/nachher. Geplante Helden aus „Meine Teams“, die dir noch fehlen, stehen extra.
+
+**Embleme verteilen** – je Klasse, wer die Embleme zuerst bekommen sollte (nur Helden, die du wirklich spielst), mit Position und Talent-Reihenfolge. Antippen öffnet den Talentweg.
+
+Ausbau-Planer und Embleme rechnen mit deiner Sammlung **und** deinen gespeicherten Teams – tauschst du einen Helden im Team, ändert sich die Empfehlung mit.
+
+## 7. Wissen
+
+- **Effekte & Konter**: Konter-Tabelle und alle Effekte mit Anzahl Helden
+- **Truppen**: alle Truppenarten (Mana, Krit, Magie, Styx, Ninja) mit Stufen und Mana-Schwellen, alle 20 legendären Truppen nach Klasse und Passiv
+- **Zieh-Rechner**: Chance pro Zug eintragen (steht im Spiel beim Portal unter (i)), Anzahl Züge und gewünschte Treffer. Du siehst die Chance, wie viele Züge du für 50/75/90/95 % brauchst und was das in Edelsteinen kostet. Feld für eine Bonus-Chance wie den Held des Monats.
+- **Farm-Ratgeber**: der Farming-Guide von empuzzled direkt in der App – Truhenfarbe und Saison wählen, darunter stehen die besten Stufen. Auch für Ressourcen, Avatare und Drachen. Braucht Internet.
+
+## 8. News
+
+- **Geschenkcodes**: **„Hier klicken“** kopiert den Code und öffnet die offizielle Einlöse-Seite. Dort ins Code-Feld gedrückt halten → Einfügen → **„Redeem“**.
+- **Events**-Kalender und **Held des Monats**
+- **Neue & kommende Helden** – mit Erscheinungsdatum („ab 11.12.“). Der Knopf **„Alle kommenden 5★-Helden“** öffnet eine eigene Ansicht nach Monaten, frisch angekündigte sind mit **NEU** markiert.
+- **Balance-Änderungen** und **offizielle News**
+
+## 9. Empires – Spielen mit Analyzer-Blase
+
+1. Reiter **Empires → „Empires starten“**.
+2. Beim ersten Mal **„Über anderen Apps einblenden“** für E&P Analyzer erlauben und zurückkommen.
+3. Am Rand erscheint die **Blase**, das Spiel startet.
+   - **Blase antippen** → der Analyzer klappt verkleinert unten über dem Spiel auf
+   - **Pfeil runter** → wieder Blase · **X** → Blase aus
+   - Die Blase lässt sich verschieben
+
+### Blase automatisch mit Empires starten
+
+Damit die Blase auch kommt, wenn du Empires ganz normal über den Startbildschirm öffnest:
+
+1. Im Reiter Empires den Schalter **„Blase automatisch mit Empires starten“** anlassen.
+2. **„Bedienungshilfen öffnen“** → (Heruntergeladene Apps) → **„E&P Analyzer – Blase mit Empires starten“** einschalten.
+   Android warnt dabei immer gleich scharf – der Dienst sieht aber **nur, ob Empires geöffnet ist**, liest nichts und tippt nichts an.
+3. Ist der Schalter **grau** („eingeschränkte Einstellung“)? **„App-Info öffnen“ → ⋮ oben rechts → „Eingeschränkte Einstellungen zulassen“**, dann Schritt 2 nochmal.
+
+**Xiaomi / Redmi / POCO (HyperOS, MIUI):** In der App-Info zusätzlich **Autostart** erlauben und Akku auf **„Keine Einschränkungen“** – sonst beendet das System den Dienst nach einer Weile.
+
+## 10. Updates
+
+**Neue Helden und News** kommen von selbst: die Daten werden **alle 6 Stunden** aktualisiert und mit der nächsten App-Version ausgeliefert.
+
+**Neue App-Version** – direkt in der App:
+- Beim Start (höchstens einmal am Tag) erscheint **„Neue Version verfügbar“** mit den Änderungen. Von Hand: **Info → „Nach Updates suchen“**.
+- **„Jetzt aktualisieren“** lädt die APK und öffnet die Installation → einmal **„Installieren“** tippen.
+- Beim allerersten Update fragt Android, ob die App „Apps installieren“ darf → **erlauben**.
+- Deine Sammlung bleibt erhalten. Abschalten: **Info → „Beim Start automatisch prüfen“**.
+
+Ohne App: neueste APK unter **[Releases](https://github.com/FGSeRaser/EP-Team-Analyzer/releases/latest)**.
+
+## 11. Sicherung
+
+Sammlung und gespeicherte Teams liegen nur auf deinem Gerät.
 
 1. **Meine → ⋮ (oben rechts) → „Sicherung kopieren“**
-2. Der Text ist jetzt in der Zwischenablage → irgendwo einfügen und speichern
-   (z. B. Notiz-App, Nachricht an dich selbst, Google Keep)
+2. Den Text irgendwo speichern (Notiz-App, Nachricht an dich selbst …)
 
-Zurückholen: **Meine → ⋮ → „Sicherung einfügen“** → Text einfügen → **„Importieren“**.
-Achtung: Das **ersetzt** die aktuelle Sammlung.
+Zurückholen: **Meine → ⋮ → „Sicherung einfügen“** → Text einfügen → **„Importieren“**. Achtung: das **ersetzt** die aktuelle Sammlung. So ziehst du auch auf ein **neues Handy** um.
 
-So kannst du deine Sammlung auch auf ein **neues Handy** umziehen.
+## 12. Wenn etwas nicht klappt
 
-## 10. Wenn etwas nicht klappt
-
-### Der Bau auf GitHub ist rot
-1. Auf den roten Durchlauf klicken → auf **„build“** klicken.
-2. Den Schritt mit dem **roten X** aufklappen.
-3. Die **roten Fehlerzeilen** kopieren (oder Screenshot) und mir schicken – ich behebe das.
-
-Häufige Ursachen:
-- `.github`-Ordner fehlt → es läuft gar kein Bau → [Abschnitt 2](#2-projekt-auf-github-hochladen), Punkt 5
-- „Permission denied“ beim Daten-Update → [Abschnitt 3](#3-github-einmalig-einstellen)
-
-### „App nicht installiert“
-- Es ist noch eine **ältere Version mit anderer Signatur** drauf → alte App deinstallieren
-  (vorher **Sicherung** machen!), dann neu installieren.
+**„App nicht installiert“**
+- Es ist eine ältere Version mit anderer Signatur drauf → **vorher Sicherung machen**, alte App deinstallieren, neu installieren.
 - Zu wenig Speicher frei.
 
-### Screenshot: kaum oder falsche Helden erkannt
+**Screenshot: kaum oder falsche Helden erkannt**
 - **„Raster anpassen“** und die Kästchen genau auf die Gesichter legen.
-- Nur Screenshots der **Heldenliste** verwenden (keine Detailansicht, keine Teamauswahl).
-- Keine bearbeiteten/zugeschnittenen Bilder – Original-Screenshots sind am besten.
-- Falsche Vorschläge auf der Prüf-Seite einfach mit **„Anderer …“** korrigieren.
-- Klappt es gar nicht: schick mir den Screenshot, dann stimme ich die Erkennung darauf ab.
+- Nur Screenshots der **Heldenliste** verwenden, möglichst unbearbeitet.
+- Falsche Vorschläge mit **„Anderer …“** korrigieren.
 
-### Level / Stärke fehlen auf der Prüf-Seite
-Dann hat die Texterkennung auf deinem Handy nicht funktioniert. Die Helden werden trotzdem über das
-Gesicht erkannt; Level & Co. kannst du in „Meine“ von Hand einstellen.
+**Level / Stärke fehlen auf der Prüf-Seite** – dann hat die Texterkennung nicht geklappt. Die Helden werden trotzdem über das Gesicht erkannt, Level & Co. kannst du in „Meine“ einstellen.
 
-### Heldenbilder werden nicht angezeigt
-Die Bilder werden aus dem Internet (HeroPlan) geladen → Internetverbindung prüfen.
-Die Erkennung selbst braucht **kein** Internet.
+**Kriegs-Screenshot: Tabelle nicht erkannt** – Bild so zuschneiden, dass nur die Tabelle zu sehen ist, oder die Tabelle kopieren und **„Einfügen“** nutzen.
 
-## 11. Wichtig zu wissen
+**Blase kommt nicht / verschwindet** – „Über anderen Apps einblenden“ erlaubt? Für den Autostart: Bedienungshilfe an? Bei Xiaomi: Autostart und Akku „Keine Einschränkungen“ (siehe [Abschnitt 9](#9-empires--spielen-mit-analyzer-blase)).
 
-- **Werte**: Die App rechnet Angriff/Verteidigung/Leben exakt nach der Spielformel – aber **ohne Embleme und Kostümbonus**.
-  Die **Stärke aus dem Screenshot** enthält dagegen alles.
-- **„Echter Konter“ vs. „federt ab“**: Reinigen *entfernt* Mana-Verlangsamung (echter Konter),
-  Mana-Boost *gleicht sie nur etwas aus* (federt ab). Die App rechnet bewusst nichts schön.
-- **Kommende Helden**: Helden mit Termin in der Zukunft oder noch ohne Termin sind markiert („bald“).
-  Bei manchen ist die Fähigkeit im Spiel noch ein Platzhalter – das steht dann auf der Detailseite.
-- **Kostüme** werden als eigener Eintrag geführt (z. B. „Vivica (C1)“, „Isarnia (Glas)“, „Sartana (Stilvoll)“),
-  weil sie andere Fähigkeiten haben.
-- **Datenquelle**: HeroPlan (heroplan.github.io), ausgelesen aus den offiziellen Spieldateien.
-  Abgeglichen mit empuzzled: alle sammelbaren Helden sind enthalten.
-- **Lizenz**: GPL-3.0 (wegen der HeroPlan-Daten). Das Repo sollte deshalb öffentlich sein.
-- **Signatur-Schlüssel** (`android-signatur/debug.keystore`): nur für diese App. Er sorgt dafür, dass Updates
-  ohne Deinstallieren gehen. Nicht für andere Apps verwenden.
-- Empires & Puzzles ist eine Marke von Small Giant Games – dies ist ein **inoffizielles Fan-Tool**.
+**Heldenbilder oder Farm-Ratgeber laden nicht** – Internetverbindung prüfen. Alles andere geht auch offline.
 
-## 12. Für später: lokal am PC bauen
+Fehler gefunden? Gern als [Issue auf GitHub](https://github.com/FGSeRaser/EP-Team-Analyzer/issues) – am besten mit Screenshot.
 
-Nur nötig, wenn du selbst am Code arbeiten willst.
+## 13. Wichtig zu wissen
 
-1. Flutter installieren: <https://docs.flutter.dev/get-started/install/windows>
-2. Android Studio installieren (für das Android-SDK), dann `flutter doctor` ausführen und alles grün machen.
-3. Im Projektordner:
+- **Werte**: Die App rechnet Angriff/Verteidigung/Leben exakt nach der Spielformel. Die **Stärke aus dem Screenshot** enthält zusätzlich Embleme und Kostüm – der Team-Builder rechnet das anteilig mit ein.
+- **„Echter Konter“ vs. „federt ab“**: Reinigen *entfernt* Mana-Verlangsamung (echter Konter), Mana-Boost *gleicht sie nur etwas aus*. Die App rechnet bewusst nichts schön.
+- **Kommende Helden**: Werte und Fähigkeiten können sich bis zum Erscheinen noch ändern. Ist die Fähigkeit im Spiel noch ein Platzhalter, steht das dabei. Weit entfernte Platzhalter-Termine zeigt die App als „ohne Termin“.
+- **Kostüme** sind eigene Einträge (z. B. „Vivica (C1)“), weil sie andere Fähigkeiten haben.
+- **Datenquelle**: [HeroPlan](https://heroplan.github.io), ausgelesen aus den offiziellen Spieldateien. Farm-Ratgeber: [empuzzled.com](https://empuzzled.com).
+- **Datenschutz**: kein Konto, keine Werbung. Deine Sammlung, Teams und Kriegsauswertungen bleiben auf dem Gerät.
+- Empires & Puzzles ist eine Marke von Small Giant Games – dies ist ein **inoffizielles, kostenloses Fan-Tool**.
+
+## 14. Für Entwickler
+
+### GitHub
+- `.github/workflows/apk.yml` baut bei jedem Push die APK, legt ein Release an und löscht ältere (nur die 3 neuesten bleiben).
+- `daten.yml` holt alle 6 Stunden neue Heldendaten, `news.yml` alle 6 Stunden News und Geschenkcodes.
+- Damit die Workflows ins Repo schreiben dürfen: **Settings → Actions → General → Workflow permissions → „Read and write permissions“**.
+- Geschenkcodes von woanders: in `news/codes.json` eintragen, z. B. `[{"code": "BEISPIEL123", "bis": "2027-01-31", "info": "Weihnachten"}]` – nach ein paar Minuten in der App.
+
+### Lokal bauen
+1. [Flutter installieren](https://docs.flutter.dev/get-started/install), Android Studio für das SDK, `flutter doctor` grün machen.
+2. Im Projektordner:
    ```bash
    flutter create --project-name ep_team_analyzer --org de.fgseraser --platforms android .
-   del test\widget_test.dart
-   python tools\android_anpassen.py
+   rm -f test/widget_test.dart          # Windows: del test\widget_test.dart
+   python3 tools/android_anpassen.py
    flutter pub get
    flutter test
-   flutter run            # App direkt aufs per USB verbundene Handy
+   flutter run                          # direkt aufs per USB verbundene Handy
    flutter build apk --release
    ```
 
@@ -326,19 +279,14 @@ Nur nötig, wenn du selbst am Code arbeiten willst.
 
 | Ordner / Datei | Inhalt |
 |---|---|
-| `lib/daten/` | Heldendatenbank, Analyse, Werteformel, Sammlung, Namenssuche |
+| `lib/daten/` | Heldendatenbank, Analyse, Team-Builder, Werteformel, Sammlung, Ausbau-Planer, Kriegsauswertung, Zieh-Rechner |
 | `lib/erkennung/` | Screenshot-Erkennung (Porträts, Raster, Texterkennung) |
-| `lib/ui/` | alle Bildschirme der App |
-| `assets/data/` | `helden.json` (alle Helden), `portraits.json/.bin` (Gesichts-Fingerabdrücke) |
-| `tools/wissen.py` | **Effekte und Konter-Regeln** – hier kann man das „Wissen“ der App anpassen |
-| `tools/build_helden_db.py` | baut `helden.json` aus den HeroPlan-Daten |
-| `tools/build_portraits.py` | baut die Gesichts-Fingerabdrücke |
-| `tools/test_erkennung.py` | testet die Erkennung (nachgebaute + echte Screenshots in `tools/testbilder/`) |
-| `.github/workflows/apk.yml` | baut die APK bei jedem Hochladen |
-| `.github/workflows/daten.yml` | holt jeden Montag neue Heldendaten |
-| `android-signatur/` | fester Signatur-Schlüssel für Updates |
-
----
-
-**Geplant:** automatische Teamvorschläge für Verteidigung, Angriff, Krieg und Titan aus deiner Sammlung –
-und danach die Anbindung an den Discord-Allianz-Bot.
+| `lib/overlay/` | Blase über dem Spiel |
+| `lib/ui/` | alle Bildschirme |
+| `android-extra/` | Bedienungshilfe-Dienst für den Blasen-Autostart |
+| `assets/data/` | `helden.json`, `talente.json`, Porträt-Fingerabdrücke |
+| `news/` | `news.json` (offizielle News), `codes.json` (Geschenkcodes von Hand) |
+| `tools/wissen.py` | **Effekte, Konter und Truppen** – das „Wissen“ der App |
+| `tools/build_helden_db.py` / `build_news.py` / `build_portraits.py` | bauen die Daten |
+| `tools/android_anpassen.py` | passt das Android-Projekt an (Name, Icon, Rechte, Signatur, Blase) |
+| `android-signatur/` | fester Signatur-Schlüssel – **nicht löschen**, sonst gehen Updates nur mit Deinstallieren |
