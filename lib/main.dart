@@ -6,9 +6,7 @@
 // Schicht 3: Truppen, Team-Builder, Gegner-Analyse, Deutsch/Englisch
 
 import 'package:flutter/material.dart';
-import 'package:workmanager/workmanager.dart';
 
-import 'daten/benachrichtigung.dart';
 import 'daten/datenbank.dart';
 import 'daten/live_daten.dart';
 import 'daten/sammlung.dart';
@@ -30,31 +28,6 @@ void main() {
   final sammlung = Sammlung()..laden();
   Sprache.instanz.laden();
   runApp(AnalyzerApp(sammlung: sammlung));
-  _hintergrundStarten();
-}
-
-/// Etwa alle 15 Minuten im Hintergrund nach neuen Allianz-Nachrichten schauen
-Future<void> _hintergrundStarten() async {
-  try {
-    await Workmanager().initialize(hintergrund);
-    await Workmanager().registerPeriodicTask(
-      'allianz_chat',
-      'allianz_chat',
-      frequency: const Duration(minutes: 15),
-      existingWorkPolicy: ExistingPeriodicWorkPolicy.keep,
-      constraints: Constraints(networkType: NetworkType.connected),
-    );
-  } catch (_) {}
-}
-
-@pragma('vm:entry-point')
-void hintergrund() {
-  Workmanager().executeTask((_, __) async {
-    try {
-      await ChatWaechter.pruefen();
-    } catch (_) {}
-    return true;
-  });
 }
 
 /// Einstieg für das Overlay über Empires & Puzzles (eigener Flutter-Prozess)

@@ -1,9 +1,8 @@
-// E&P Team-Analyzer – Reiter „Empires“: Spiel starten mit Overlay-Blase, Benachrichtigungen
+// E&P Team-Analyzer – Reiter „Empires“: Spiel starten mit Overlay-Blase
 // Autor: FGSeRaser – https://github.com/FGSeRaser
 
 import 'package:flutter/material.dart';
 
-import '../daten/benachrichtigung.dart';
 import '../daten/sprache.dart';
 import '../overlay/overlay_steuerung.dart';
 
@@ -17,7 +16,6 @@ class SpielenSeite extends StatefulWidget {
 class _SpielenSeiteState extends State<SpielenSeite> with WidgetsBindingObserver {
   bool _erlaubt = false;
   bool _aktiv = false;
-  bool _benachrichtigung = true;
 
   @override
   void initState() {
@@ -41,11 +39,9 @@ class _SpielenSeiteState extends State<SpielenSeite> with WidgetsBindingObserver
   Future<void> _stand() async {
     final e = await OverlaySteuerung.erlaubt();
     final a = await OverlaySteuerung.aktiv();
-    final b = await Benachrichtigung.an();
     if (mounted) setState(() {
       _erlaubt = e;
       _aktiv = a;
-      _benachrichtigung = b;
     });
   }
 
@@ -70,7 +66,6 @@ class _SpielenSeiteState extends State<SpielenSeite> with WidgetsBindingObserver
         await _stand();
         if (!_erlaubt) return;
       }
-      if (_benachrichtigung) await Benachrichtigung.erlauben();
       await OverlaySteuerung.blaseZeigen();
     }
     await OverlaySteuerung.spielStarten();
@@ -93,8 +88,8 @@ class _SpielenSeiteState extends State<SpielenSeite> with WidgetsBindingObserver
                   style: t.textTheme.titleLarge, textAlign: TextAlign.center),
               const SizedBox(height: 8),
               Text(
-                tx('Startet Empires & Puzzles und legt eine kleine Blase an den Rand. Blase antippen = der Analyzer klappt verkleinert unten über dem Spiel auf (Helden, Teams, Allianz-Chat …). Pfeil runter = wieder Blase. Die Blase lässt sich verschieben und zeigt neue Allianz-Nachrichten an.',
-                    'Starts Empires & Puzzles and puts a small bubble at the edge. Tap the bubble = the Analyzer opens small at the bottom over the game (heroes, teams, alliance chat …). Arrow down = back to bubble. The bubble can be moved and shows new alliance messages.'),
+                tx('Startet Empires & Puzzles und legt eine kleine Blase an den Rand. Blase antippen = der Analyzer klappt verkleinert unten über dem Spiel auf (Helden, Teams, Ausbau …). Pfeil runter = wieder Blase. Die Blase lässt sich verschieben.',
+                    'Starts Empires & Puzzles and puts a small bubble at the edge. Tap the bubble = the Analyzer opens small at the bottom over the game (heroes, teams, upgrades …). Arrow down = back to bubble. The bubble can be moved.'),
                 textAlign: TextAlign.center,
               ),
               const SizedBox(height: 16),
@@ -135,17 +130,6 @@ class _SpielenSeiteState extends State<SpielenSeite> with WidgetsBindingObserver
                   if (await OverlaySteuerung.erlaubt()) await OverlaySteuerung.blaseZeigen();
                   await _stand();
                 }, child: Text(tx('Nur Blase', 'Bubble only'))),
-        ),
-        SwitchListTile(
-          secondary: const Icon(Icons.notifications_active),
-          title: Text(tx('Benachrichtigungen bei neuen Allianz-Nachrichten', 'Notify on new alliance messages')),
-          subtitle: Text(tx('Solange die Blase an ist, sofort – sonst etwa alle 15 Minuten.', 'Instantly while the bubble is on – otherwise about every 15 minutes.')),
-          value: _benachrichtigung,
-          onChanged: (v) async {
-            if (v) await Benachrichtigung.erlauben();
-            await Benachrichtigung.setzen(v);
-            await _stand();
-          },
         ),
       ]),
     );

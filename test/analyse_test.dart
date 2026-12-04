@@ -9,7 +9,6 @@ import 'package:ep_team_analyzer/daten/ausbau.dart';
 import 'package:ep_team_analyzer/daten/meine_teams.dart';
 import 'package:ep_team_analyzer/daten/pull_rechner.dart';
 import 'package:ep_team_analyzer/daten/krieg_auswertung.dart';
-import 'package:ep_team_analyzer/daten/allianz_netz.dart';
 import 'package:ep_team_analyzer/daten/analyse.dart';
 import 'package:ep_team_analyzer/daten/datenbank.dart';
 import 'package:ep_team_analyzer/daten/namen_suche.dart';
@@ -283,10 +282,6 @@ Mi/Do	02.12.26	03.12.26		War mode: Rush
     ]);
     final k3 = KriegAuswertung.ausText(zeilen)!;
     expect(k3.spieler.map((s) => '${s.name} ${s.punkte}'), ['SeRaser 368', 'Drakoud 486']);
-    // Beitritts-Code aus QR oder Eingabe
-    expect(codeAus('EPTA-ALLIANZ:ABCD2345'), 'ABCD2345');
-    expect(codeAus('abcd-2345'), 'ABCD2345');
-    expect(codeAus('zu kurz'), isNull);
   });
 
   test('Gegner-Analyse: Chance zwischen 3 und 97 %, Farbvorteil zählt', () {

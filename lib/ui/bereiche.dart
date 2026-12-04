@@ -5,9 +5,9 @@ import 'package:flutter/material.dart';
 
 import '../daten/datenbank.dart';
 import '../daten/sprache.dart';
-import 'allianz_seite.dart';
 import 'ausbau_seite.dart';
 import 'effekte_seite.dart';
+import 'krieg_seite.dart';
 import 'meine_teams_seite.dart';
 import 'pull_seite.dart';
 import 'chat_tool_seite.dart';
@@ -90,14 +90,7 @@ class TeamsBereich extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => _Bereich(tx('Zentrale', 'Hub'), [
-        _Eintrag.kopf(tx('Allianz', 'Alliance')),
-        _Eintrag(
-          Icons.groups,
-          tx('Allianz', 'Alliance'),
-          tx('Per Code oder QR beitreten: Allianz-Chat, Kriegsauswertungen für alle, Mitglieder und Ränge.',
-              'Join by code or QR: alliance chat, war reports for everyone, members and ranks.'),
-          () => const AllianzSeite(),
-        ),
+        _Eintrag.kopf(tx('Allianz-Werkzeuge', 'Alliance tools')),
         _Eintrag(
           Icons.table_chart,
           tx('Kriegsauswertung', 'War report'),

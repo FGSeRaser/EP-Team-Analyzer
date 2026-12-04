@@ -3,7 +3,7 @@
 //
 // Ablauf: „Empires starten“ -> Blase einblenden -> Spiel starten.
 // Blase antippen = unsere App klappt verkleinert über dem Spiel auf (unten),
-// „Minimieren“ = wieder Blase. Die Blase zeigt neue Allianz-Nachrichten als Zahl.
+// „Minimieren“ = wieder Blase.
 
 import 'dart:ui' show PlatformDispatcher;
 

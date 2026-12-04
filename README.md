@@ -43,14 +43,10 @@ Von **FGSeRaser** – [github.com/FGSeRaser](https://github.com/FGSeRaser)
 - **Deutsch / Englisch** umschaltbar (Oberfläche und alle Heldentexte)
 - Eigenes **App-Icon** (`tools/icon_bauen.py`)
 
-## Allianz (für jede Allianz)
+## Krieg & Spielen
 
-- **Beitreten** per 8-stelligem Code oder QR-Code, **Gründen** mit einem Tipp – der Gründer wird Anführer, er kann Vize ernennen, Leute entfernen, die Leitung übergeben und einen neuen Code erzeugen.
-- **Allianz-Chat** (Ersatz für LINE & Co.), lange drücken = kopieren.
-- **Kriegsauswertung**: Tabelle per Screenshot, Einfügen (aus Excel/Discord/LINE kopiert) oder von Hand. Die App rechnet Defs/Defeat, Points/Def, Points/Att und +/- selbst, erklärt jede Spalte, bewertet jeden Spieler und kopiert eine Zusammenfassung für den Chat. Anführer und Vize tragen ein, alle Mitglieder sehen es – auch offline (zuletzt geladener Stand).
-- Ohne Allianz geht die Kriegsauswertung auch nur auf dem eigenen Gerät.
-
-**Einrichtung (einmalig):** `supabase/ep_allianz.sql` im Supabase-SQL-Editor ausführen. Die App nutzt nur den öffentlichen Schlüssel; alle Daten laufen über geprüfte Server-Funktionen.
+- **Kriegsauswertung**: Kriegstabelle per Screenshot, Einfügen (aus Excel/Discord/LINE kopiert) oder von Hand. Die App rechnet Defs/Defeat, Points/Def, Points/Att und +/- selbst, erklärt jede Spalte, bewertet jeden Spieler und kopiert eine Zusammenfassung für den Allianz-Chat. Gespeichert auf dem Gerät.
+- **Reiter „Empires“**: startet das Spiel mit einer Blase am Rand – antippen klappt den Analyzer verkleinert über dem Spiel auf.
 
 ## Geplant
 

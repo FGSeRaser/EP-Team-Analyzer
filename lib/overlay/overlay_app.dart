@@ -1,13 +1,10 @@
 // E&P Team-Analyzer – Inhalt des Overlays: Blase <-> verkleinerte App über dem Spiel
 // Autor: FGSeRaser – https://github.com/FGSeRaser
 
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 import 'package:flutter_overlay_window/flutter_overlay_window.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import '../daten/benachrichtigung.dart';
 import '../daten/sammlung.dart';
 import '../daten/sprache.dart';
 import '../main.dart' show AnalyzerApp;
@@ -24,28 +21,12 @@ class _OverlayHuelleState extends State<OverlayHuelle> {
   final _sammlung = Sammlung()..laden();
   bool _offen = false;
   bool _appGebaut = false;
-  int _ungelesen = 0;
-  Timer? _timer;
   OverlayPosition? _blasenPos;
 
   @override
   void initState() {
     super.initState();
     Sprache.instanz.laden();
-    _pruefen();
-    // Allianz-Chat im Blick behalten, solange die Blase da ist
-    _timer = Timer.periodic(const Duration(seconds: 8), (_) => _pruefen());
-  }
-
-  @override
-  void dispose() {
-    _timer?.cancel();
-    super.dispose();
-  }
-
-  Future<void> _pruefen() async {
-    final n = await ChatWaechter.pruefen(melden: !_offen);
-    if (mounted && n != _ungelesen) setState(() => _ungelesen = n);
   }
 
   Future<void> _aufklappen() async {
@@ -75,7 +56,6 @@ class _OverlayHuelleState extends State<OverlayHuelle> {
       height: blasenGroesse,
       enableDrag: true,
     );
-    _pruefen();
   }
 
   Widget _kopf(BuildContext context) {
@@ -119,10 +99,7 @@ class _OverlayHuelleState extends State<OverlayHuelle> {
           Center(
             child: GestureDetector(
               onTap: _aufklappen,
-              child: Badge(
-                isLabelVisible: _ungelesen > 0,
-                label: Text('$_ungelesen'),
-                child: Container(
+              child: Container(
                   width: 56,
                   height: 56,
                   decoration: BoxDecoration(
@@ -138,7 +115,6 @@ class _OverlayHuelleState extends State<OverlayHuelle> {
                     ),
                   ),
                 ),
-              ),
             ),
           ),
       ]),

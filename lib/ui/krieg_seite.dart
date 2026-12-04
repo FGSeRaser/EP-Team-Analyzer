@@ -1,9 +1,12 @@
 // E&P Team-Analyzer – Kriegsauswertung: eintragen (Hand, Einfügen, Screenshot), Tabelle, Erklärung
 // Autor: FGSeRaser – https://github.com/FGSeRaser
 
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../daten/krieg_auswertung.dart';
 import '../daten/sprache.dart';
@@ -468,3 +471,98 @@ class _KriegEditorSeiteState extends State<KriegEditorSeite> {
     );
   }
 }
+
+/// Kriegsauswertungen auf diesem Gerät speichern
+class KriegSpeicher {
+  static const _key = 'kriege_lokal';
+
+  static Future<List<KriegAuswertung>> laden() async {
+    final p = await SharedPreferences.getInstance();
+    try {
+      return [
+        for (final x in jsonDecode(p.getString(_key) ?? '[]') as List)
+          KriegAuswertung.ausJson(Map<String, dynamic>.from(x as Map)),
+      ];
+    } catch (_) {
+      return [];
+    }
+  }
+
+  static Future<void> speichern(List<KriegAuswertung> l) async {
+    final p = await SharedPreferences.getInstance();
+    await p.setString(_key, jsonEncode([for (final k in l) k.toJson()]));
+  }
+}
+
+/// Kriegsauswertung ohne Allianz (nur auf diesem Gerät)
+class KriegLokalSeite extends StatefulWidget {
+  const KriegLokalSeite({super.key});
+
+  @override
+  State<KriegLokalSeite> createState() => _KriegLokalSeiteState();
+}
+
+class _KriegLokalSeiteState extends State<KriegLokalSeite> {
+  List<KriegAuswertung>? _l;
+
+  @override
+  void initState() {
+    super.initState();
+    KriegSpeicher.laden().then((l) => mounted ? setState(() => _l = l) : null);
+  }
+
+  Future<void> _sichern() => KriegSpeicher.speichern(_l!);
+
+  @override
+  Widget build(BuildContext context) {
+    final l = _l;
+    return Scaffold(
+      appBar: AppBar(title: Text(tx('Kriegsauswertung', 'War report'))),
+      floatingActionButton: FloatingActionButton.extended(
+        onPressed: () async {
+          final k = await Navigator.push<KriegAuswertung>(context, MaterialPageRoute(builder: (_) => const KriegEditorSeite()));
+          if (k == null) return;
+          setState(() => _l!.insert(0, k));
+          await _sichern();
+        },
+        icon: const Icon(Icons.add),
+        label: Text(tx('Krieg eintragen', 'Enter war')),
+      ),
+      body: l == null
+          ? const Center(child: CircularProgressIndicator())
+          : ListView(padding: const EdgeInsets.fromLTRB(0, 8, 0, 96), children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+                child: Text(tx('Kriegstabellen deiner Allianz auswerten – gespeichert auf diesem Gerät. „Zusammenfassung kopieren“ (oben in einer Auswertung) zum Teilen im Allianz-Chat.',
+                    'Evaluate your alliance war tables – saved on this device. Use "Copy summary" (top of a report) to share it in your alliance chat.')),
+              ),
+              for (final (i, k) in l.indexed)
+                Card(
+                  margin: const EdgeInsets.fromLTRB(12, 4, 12, 4),
+                  child: ListTile(
+                    title: Text([k.info.datum, k.info.modus].whereType<String>().join(' · ')),
+                    subtitle: Text(tx('Wir ${k.punkteWir} · Gegner ${k.punkteGegner}', 'Us ${k.punkteWir} · enemy ${k.punkteGegner}')),
+                    trailing: const Icon(Icons.chevron_right),
+                    onTap: () => Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => KriegDetailSeite(
+                          k: k,
+                          speichern: (neu) async {
+                            setState(() => l[i] = neu);
+                            await _sichern();
+                          },
+                          loeschen: () async {
+                            setState(() => l.removeAt(i));
+                            await _sichern();
+                          },
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+            ]),
+    );
+  }
+}
+
