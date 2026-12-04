@@ -243,6 +243,9 @@ def main():
         elif not fx & TREFFER:
             # HeroPlan markiert Einzelziel-Schaden nicht – sonst gälten alle Sniper als „kein Schaden“
             fx |= treffer_aus_text(spezial_en.get("lines") or [])
+        if hat_tags and re.search(r"bypass(es)? (the )?(defensive )?buffs|ignores? (all )?defensive buffs",
+                                   " ".join(spezial_en.get("lines") or []), re.I):
+            fx.add("bypass")  # fehlt bei HeroPlan manchmal, steht aber im Fähigkeitstext
 
         # Passive -> zusätzliche Effekte und Immunitäten
         schutz = {}
