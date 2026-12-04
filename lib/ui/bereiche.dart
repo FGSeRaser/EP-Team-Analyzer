@@ -8,6 +8,7 @@ import '../daten/sprache.dart';
 import 'ausbau_seite.dart';
 import 'effekte_seite.dart';
 import 'meine_teams_seite.dart';
+import 'pull_seite.dart';
 import 'chat_tool_seite.dart';
 import 'gegner_seite.dart';
 import 'held_analyse_seite.dart';
@@ -150,6 +151,19 @@ class WissenBereich extends StatelessWidget {
           tx('Alle Truppenarten, legendäre Truppen nach Klasse, Mana-Stufen.',
               'All troop types, legendary troops by class, mana levels.'),
           () => TruppenSeite(db: db),
+        ),
+        _Eintrag(
+          Icons.casino,
+          tx('Zieh-Rechner', 'Pull calculator'),
+          tx('Wie wahrscheinlich ziehst du deinen Wunsch-Helden in X Zügen – und was kostet das?',
+              'How likely do you pull the hero you want in X pulls – and what does it cost?'),
+          () => const PullSeite(),
+        ),
+        _Eintrag(
+          Icons.inventory_2,
+          tx('Element-Kiste farmen', 'Farm an element chest'),
+          tx('Wo es die meisten Gegner deiner Kisten-Farbe gibt.', 'Where to find the most enemies of your chest color.'),
+          () => const FarmSeite(),
         ),
       ]);
 }

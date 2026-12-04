@@ -85,7 +85,11 @@ class _HeldAnalyseSeiteState extends State<HeldAnalyseSeite> {
               style: t.textTheme.bodySmall,
             ),
           ),
-          // ---------- Held ----------
+          // ---------- Schritt 1: Held ----------
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
+            child: Text(tx('1. Held', '1. Hero'), style: t.textTheme.titleSmall),
+          ),
           Card(
             margin: const EdgeInsets.fromLTRB(12, 8, 12, 0),
             child: ListTile(
@@ -117,10 +121,12 @@ class _HeldAnalyseSeiteState extends State<HeldAnalyseSeite> {
               child: Text(tx('Antippen = Kostüm, Level, LB, Talent einstellen', 'Tap = set costume, level, LB, talent'),
                   style: t.textTheme.bodySmall),
             ),
-          // ---------- Einsatz / Position ----------
+          // ---------- Schritt 2: Position ----------
+          if (h != null) ..._positionSchritt(t, h),
+          // ---------- Schritt 3: Angriff oder Verteidigung ----------
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 14, 16, 0),
-            child: Text(tx('Wofür setzt du ihn ein?', 'What do you use it for?'), style: t.textTheme.titleSmall),
+            child: Text(tx('3. Wofür setzt du ihn ein?', '3. What do you use it for?'), style: t.textTheme.titleSmall),
           ),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
@@ -133,23 +139,11 @@ class _HeldAnalyseSeiteState extends State<HeldAnalyseSeite> {
                 ),
             ]),
           ),
-          if (_einsatz == Einsatz.verteidigung) ...[
+          if (h != null)
             Padding(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-              child: Text(tx('Position in der Verteidigung', 'Position in defense'), style: t.textTheme.titleSmall),
+              padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
+              child: Text(tx('4. Bester Talent-Weg', '4. Best talent path'), style: t.textTheme.titleSmall),
             ),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-              child: Wrap(spacing: 6, runSpacing: 4, children: [
-                for (final p in const ['flanke', 'fluegel', 'tank'])
-                  ChoiceChip(
-                    label: Text(positionName(p)),
-                    selected: _position == p,
-                    onSelected: (_) => setState(() => _position = p),
-                  ),
-              ]),
-            ),
-          ],
           SwitchListTile(
             dense: true,
             title: Text(tx('Meister-Talente (21–25) einbeziehen', 'Include master talents (21–25)')),
@@ -180,17 +174,36 @@ class _HeldAnalyseSeiteState extends State<HeldAnalyseSeite> {
     );
   }
 
-  Widget _ergebnis(ThemeData t, Held h, TalentEmpfehlung emp) {
-    final talent = _stand?.talent ?? 0;
-    final kinder = <Widget>[];
+  /// Schritt 2: Position wählen – mit Bewertung (beste / gut / schwach) und Tipp
+  List<Widget> _positionSchritt(ThemeData t, Held h) {
+    final werte = (_stand ?? GegnerStand.standard(h)).werte(db, h);
+    final tipps = TalentAnalyse.positionsTipps(h, werte);
+    final beste = tipps.first;
+    final gewaehlt = tipps.firstWhere((p) => p.position == _position, orElse: () => beste);
+    String bewertung(PositionsTipp p) {
+      if (p.position == beste.position) return tx('beste', 'best');
+      return beste.wert - p.wert < 0.8 ? tx('gut', 'good') : tx('schwach', 'weak');
+    }
 
-    // ---------- Position ----------
-    if (_einsatz == Einsatz.verteidigung && emp.positionen.isNotEmpty) {
-      final beste = emp.positionen.first;
-      final gewaehlt = emp.positionen.firstWhere((p) => p.position == _position);
-      final besser = beste.position != _position && beste.wert - gewaehlt.wert >= 0.8;
-      kinder.add(Card(
-        margin: const EdgeInsets.fromLTRB(12, 12, 12, 0),
+    final besser = beste.position != _position && beste.wert - gewaehlt.wert >= 0.8;
+    return [
+      Padding(
+        padding: const EdgeInsets.fromLTRB(16, 14, 16, 0),
+        child: Text(tx('2. Wo soll er stehen?', '2. Where should it stand?'), style: t.textTheme.titleSmall),
+      ),
+      Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+        child: Wrap(spacing: 6, runSpacing: 4, children: [
+          for (final p in const ['flanke', 'fluegel', 'tank'])
+            ChoiceChip(
+              label: Text('${positionName(p)} · ${bewertung(tipps.firstWhere((x) => x.position == p))}'),
+              selected: _position == p,
+              onSelected: (_) => setState(() => _position = p),
+            ),
+        ]),
+      ),
+      Card(
+        margin: const EdgeInsets.fromLTRB(12, 4, 12, 0),
         color: besser ? Colors.orange.withValues(alpha: 0.15) : Colors.green.withValues(alpha: 0.12),
         child: Padding(
           padding: const EdgeInsets.all(12),
@@ -201,8 +214,9 @@ class _HeldAnalyseSeiteState extends State<HeldAnalyseSeite> {
               Expanded(
                 child: Text(
                   besser
-                      ? tx('Besser als ${positionName(beste.position)}', 'Better as ${positionName(beste.position)}')
-                      : tx('${positionName(_position)} passt', '${positionName(_position)} fits'),
+                      ? tx('Schlechte Position – als ${positionName(beste.position)} wäre ${h.nameL} besser',
+                          'Weak position – ${h.nameL} would be better as ${positionName(beste.position)}')
+                      : tx('Gute Position: ${positionName(_position)} passt', 'Good position: ${positionName(_position)} fits'),
                   style: t.textTheme.titleMedium,
                 ),
               ),
@@ -218,10 +232,21 @@ class _HeldAnalyseSeiteState extends State<HeldAnalyseSeite> {
                   child: Text(tx('Auf ${positionName(beste.position)} umstellen', 'Switch to ${positionName(beste.position)}')),
                 ),
               ),
+            if (_einsatz != Einsatz.verteidigung)
+              Text(
+                tx('Hinweis: Die Position zählt vor allem in der Verteidigung – im Angriff ist sie weniger wichtig.',
+                    'Note: position matters mostly in defense – less so in attack.'),
+                style: t.textTheme.bodySmall,
+              ),
           ]),
         ),
-      ));
-    }
+      ),
+    ];
+  }
+
+  Widget _ergebnis(ThemeData t, Held h, TalentEmpfehlung emp) {
+    final talent = _stand?.talent ?? 0;
+    final kinder = <Widget>[];
 
     // ---------- Prioritäten ----------
     kinder.add(Abschnitt(tx('Worauf es ankommt', 'What matters'), icon: Icons.insights, kinder: [

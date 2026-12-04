@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:ep_team_analyzer/daten/ausbau.dart';
 import 'package:ep_team_analyzer/daten/meine_teams.dart';
+import 'package:ep_team_analyzer/daten/pull_rechner.dart';
 import 'package:ep_team_analyzer/daten/analyse.dart';
 import 'package:ep_team_analyzer/daten/datenbank.dart';
 import 'package:ep_team_analyzer/daten/namen_suche.dart';
@@ -226,6 +227,18 @@ void main() {
     final s2 = Sammlung();
     await s2.importieren(j, ersetzen: true);
     expect(s2.anzahlVerschiedene, sammlung.anzahlVerschiedene);
+  });
+
+  test('Zieh-Rechner rechnet wie empuzzled', () {
+    // 10 Züge mit ~5,2 % pro Zug -> ~41 %
+    expect(PullRechner.mindestens(0.052, 10), closeTo(0.414, 0.01));
+    expect(PullRechner.zuegeFuer(0.052, 0.5), 13);
+    expect(PullRechner.zuegeFuer(0.052, 0.95), 57);
+    // 2 Treffer brauchen mehr Züge als 1
+    expect(PullRechner.mindestens(0.01, 100, k: 2), lessThan(PullRechner.mindestens(0.01, 100)));
+    expect(PullRechner.mindestens(0.01, 100, k: 2), closeTo(0.264, 0.002));
+    expect(PullRechner.zuegeFuer(0.01, 0.5, k: 2)!, greaterThan(PullRechner.zuegeFuer(0.01, 0.5)!));
+    expect(PullRechner.oder([0.01, 0.013]), closeTo(0.02287, 0.00001));
   });
 
   test('Gegner-Analyse: Chance zwischen 3 und 97 %, Farbvorteil zählt', () {

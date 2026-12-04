@@ -252,6 +252,40 @@ def uebersetzen(text):
     return "\n".join(out).strip()
 
 
+CODE_MUSTER = re.compile(r"(?i)\b(?:gift\s*)?codes?\b[^A-Za-z0-9\n]{1,20}([A-Z0-9]{5,24})\b")
+CODE_NICHT = {"HERE", "REDEEM", "BELOW", "ABOVE", "TODAY", "CLAIM", "STORE"}
+
+
+def codes_aus(artikel, manuell_pfad):
+    """Geschenkcodes: aus offiziellen Artikeln (letzte 60 Tage) und news/codes.json (von Hand gepflegt)."""
+    heute = dt.date.today()
+    codes = {}
+    for a in artikel:
+        try:
+            alter = (heute - dt.date.fromisoformat(a.get("datum", "")[:10])).days
+        except ValueError:
+            continue
+        if alter > 60:
+            continue
+        text = " ".join([a.get("titel", ""), a.get("kurz", ""), a.get("text", "")])
+        for m in CODE_MUSTER.finditer(text):
+            c = m.group(1)
+            if c in CODE_NICHT or not re.search(r"[A-Z]", c) or c != c.upper():
+                continue
+            codes.setdefault(c, {"code": c, "datum": a.get("datum", ""), "quelle": a.get("url", ""), "info": a.get("titel", "")})
+    if manuell_pfad.exists():
+        try:
+            for x in json.loads(manuell_pfad.read_text(encoding="utf-8")):
+                bis = x.get("bis", "")
+                if bis and bis < heute.isoformat():
+                    continue
+                codes[x["code"].strip().upper()] = {"code": x["code"].strip().upper(), "datum": x.get("datum", ""),
+                                                    "bis": bis, "quelle": x.get("quelle", ""), "info": x.get("info", "")}
+        except Exception as e:  # noqa: BLE001
+            print(f"codes.json unlesbar: {e}", file=sys.stderr)
+    return sorted(codes.values(), key=lambda c: c.get("datum", ""), reverse=True)
+
+
 def main():
     ziel = Path(sys.argv[1]) if len(sys.argv) > 1 else Path(__file__).resolve().parent.parent / "news/news.json"
     alt = {}
@@ -301,6 +335,7 @@ def main():
         "kalender": termine,
         "regeln": regeln,
         "regeln_de": regeln_de,
+        "codes": codes_aus(ausgabe, ziel.parent / "codes.json"),
     }
     ziel.parent.mkdir(parents=True, exist_ok=True)
     alt_ohne_stand = None

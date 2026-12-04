@@ -2,6 +2,7 @@
 // Autor: FGSeRaser – https://github.com/FGSeRaser
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../daten/datenbank.dart';
@@ -71,6 +72,59 @@ class _NewsSeiteState extends State<NewsSeite> {
 
   void _held(Held h) => Navigator.push(context, MaterialPageRoute(builder: (_) => HeldDetail(db: db, held: h)));
 
+  Future<void> _einloesen(String? code) async {
+    if (code != null) {
+      await Clipboard.setData(ClipboardData(text: code));
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+            content: Text(tx('„$code“ kopiert – auf der Seite ins Code-Feld einfügen und „Redeem“ drücken.',
+                '"$code" copied – paste it into the code field and press "Redeem".'))));
+      }
+    }
+    await launchUrl(Uri.parse(einloeseSeite), mode: LaunchMode.externalApplication);
+  }
+
+  Widget _codes(BuildContext context, ThemeData t) {
+    final codes = _stand?.codes ?? const <GeschenkCode>[];
+    return Abschnitt(tx('Geschenkcodes', 'Gift codes'), icon: Icons.redeem, kinder: [
+      if (codes.isEmpty)
+        Text(tx('Gerade kein neuer Code bekannt. Sobald es einen gibt, steht er hier.', 'No new code known right now. As soon as there is one, it shows up here.'),
+            style: t.textTheme.bodySmall),
+      for (final c in codes)
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 4),
+          child: Row(children: [
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                SelectableText(c.code, style: t.textTheme.titleMedium?.copyWith(fontFamily: 'monospace', letterSpacing: 1.2)),
+                if (c.info.isNotEmpty || c.bis != null)
+                  Text(
+                    [
+                      if (c.info.isNotEmpty) c.info,
+                      if (c.bis != null) tx('gültig bis ${c.bis!.day}.${c.bis!.month}.', 'valid until ${c.bis!.month}/${c.bis!.day}'),
+                    ].join(' · '),
+                    style: t.textTheme.bodySmall,
+                  ),
+              ]),
+            ),
+            FilledButton.icon(
+              onPressed: () => _einloesen(c.code),
+              icon: const Icon(Icons.open_in_new, size: 18),
+              label: Text(tx('Hier klicken', 'Click here')),
+            ),
+          ]),
+        ),
+      Align(
+        alignment: Alignment.centerLeft,
+        child: TextButton.icon(
+          onPressed: () => _einloesen(null),
+          icon: const Icon(Icons.redeem, size: 18),
+          label: Text(tx('Einlöse-Seite öffnen', 'Open redeem page')),
+        ),
+      ),
+    ]);
+  }
+
   @override
   Widget build(BuildContext context) {
     final t = Theme.of(context);
@@ -98,6 +152,8 @@ class _NewsSeiteState extends State<NewsSeite> {
         child: ListView(
           padding: const EdgeInsets.only(bottom: 32),
           children: [
+            // ---------- Geschenkcodes ----------
+            _codes(context, t),
             // ---------- Kalender ----------
             Abschnitt(tx('Events', 'Events'), icon: Icons.calendar_month, kinder: [
               if (termine.isEmpty)

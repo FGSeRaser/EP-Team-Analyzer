@@ -5,6 +5,11 @@ name: News
 on:
   schedule:
     - cron: '17 */6 * * *'
+  # neuer Geschenkcode von Hand eingetragen -> sofort in die App
+  push:
+    branches: [main]
+    paths:
+      - 'news/codes.json'
   workflow_dispatch:
 
 permissions:

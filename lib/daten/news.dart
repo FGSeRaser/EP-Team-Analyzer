@@ -87,7 +87,26 @@ class EventTermin {
   return (name: 'Event', erkl: tx('Herausforderung / Event mit eigenen Stufen', 'Challenge / event with its own stages'));
 }
 
+/// Geschenkcode (aus offiziellen News oder von Hand in news/codes.json eingetragen)
+class GeschenkCode {
+  final String code, info, quelle;
+  final DateTime? datum, bis;
+  const GeschenkCode(this.code, {this.info = '', this.quelle = '', this.datum, this.bis});
+
+  factory GeschenkCode.ausJson(Map<String, dynamic> j) => GeschenkCode(
+        (j['code'] ?? '') as String,
+        info: (j['info'] ?? '') as String,
+        quelle: (j['quelle'] ?? '') as String,
+        datum: DateTime.tryParse((j['datum'] ?? '') as String),
+        bis: DateTime.tryParse((j['bis'] ?? '') as String),
+      );
+}
+
+/// Offizielle Einlöse-Seite von Small Giant
+const einloeseSeite = 'https://www.empiresandpuzzles.com/redeem';
+
 class NewsStand {
+  final List<GeschenkCode> codes;
   final List<NewsArtikel> artikel;
   final List<EventTermin> termine;
   final List<String> regeln;
@@ -95,7 +114,7 @@ class NewsStand {
   final bool ausCache;
   final String? fehler;
   const NewsStand(this.artikel, this.stand,
-      {this.termine = const [], this.regeln = const [], this.ausCache = false, this.fehler});
+      {this.termine = const [], this.regeln = const [], this.ausCache = false, this.fehler, this.codes = const []});
 }
 
 class NewsDienst {
@@ -120,7 +139,13 @@ class NewsDienst {
         termine: termine,
         regeln: !Sprache.en && regelnDe.length == regeln.length ? regelnDe : regeln,
         ausCache: ausCache,
-        fehler: fehler);
+        fehler: fehler,
+        codes: [
+          for (final c in (j['codes'] as List? ?? const []))
+            if (GeschenkCode.ausJson(c as Map<String, dynamic>) case final g
+                when g.code.isNotEmpty && (g.bis == null || !g.bis!.isBefore(DateTime.now().subtract(const Duration(days: 1)))))
+              g,
+        ]);
   }
 
   static Future<NewsStand> laden() async {
