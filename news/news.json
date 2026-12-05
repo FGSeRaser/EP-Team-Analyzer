@@ -1,7 +1,20 @@
 {
  "quelle": "empiresandpuzzles.com/news",
- "stand": "2026-12-04T20:46Z",
+ "stand": "2026-12-05T07:40Z",
  "artikel": [
+  {
+   "titel": "Scrolls of Aggregation #161",
+   "datum": "2026-12-05",
+   "url": "https://www.empiresandpuzzles.com/news/scrolls-of-aggregation-161",
+   "kurz": "Dear Community: Here's this week's Scrolls of Aggregation — the bite-sized \"stats drop\" series in which we share an interesting data-based tidbit gleaned from the latest goings-on in the game.",
+   "text": "Scrolls of Aggregation #161\nDecember 5, 2026\n\n\n\nDear Community:\nHere's this week's Scrolls of Aggregation —\n\nTop 3 Non-Mimic Legendary Heroes released in Sep - Nov 2026 that got most double limit broken during the first 30 days after their release.\n\nThe bite-sized \"stats drop\" series in which we share an interesting data-based tidbit gleaned from the latest goings-on in the game. (If you've missed our previous entries, you can find them all HERE .)\n\nThank you always for your continued interest and support. If you have suggestions or comments regarding the series, please feel free to discuss them HERE on our official Discord server.\nBest of luck in the battles — and if you haven't done so yet, please make sure to collect your free daily gift on your way out!",
+   "arten": [
+    "statistik"
+   ],
+   "titel_de": "Schriftrollen der Aggregation Nr. 161",
+   "text_de": "Scrolls of Aggregation #161\n5. Dezember 2026\n\n\n\nLiebe Community:\nHier sind die Scrolls of Aggregation dieser Woche –\n\nTop 3 nicht mimische legendäre Helden, veröffentlicht im September – November 2026, die in den ersten 30 Tagen nach ihrer Veröffentlichung die meisten Doppellimits durchbrochen haben.\n\nDie kleine „Stats Drop“-Serie, in der wir einen interessanten datenbasierten Leckerbissen aus den neuesten Ereignissen im Spiel teilen. (Wenn Sie unsere vorherigen Einträge verpasst haben, finden Sie sie alle HIER.)\n\nVielen Dank für Ihr anhaltendes Interesse und Ihre Unterstützung. Wenn Sie Vorschläge oder Kommentare zur Serie haben, können Sie diese gerne HIER auf unserem offiziellen Discord-Server diskutieren.\nViel Glück bei den Kämpfen – und falls Sie es noch nicht getan haben, holen Sie sich bitte auf dem Weg nach draußen Ihr kostenloses tägliches Geschenk ab!",
+   "kurz_de": "Liebe Community: Hier sind die Scrolls of Aggregation dieser Woche – die mundgerechte „Stats-Drop“-Serie, in der wir einen interessanten datenbasierten Leckerbissen aus den neuesten Ereignissen im Spiel teilen."
+  },
   {
    "titel": "Scrolls of Aggregation #160",
    "datum": "2026-11-28",
@@ -383,7 +396,7 @@
    "arten": [
     "statistik"
    ],
-   "titel_de": "Schriftrollen der Aggregation Nr. 143"
+   "titel_de": "Schriftrollen der Aggregation #143"
   },
   {
    "titel": "Scrolls of Aggregation #142",
@@ -467,20 +480,6 @@
     "info"
    ],
    "titel_de": "Sunbay Sharks bekommen einen Schub!"
-  },
-  {
-   "titel": "June 2026 Balance Update – Details & Release Notes",
-   "datum": "2026-06-08",
-   "url": "https://www.empiresandpuzzles.com/news/june-2026-balance-update-details-and-release-notes",
-   "kurz": "Version 85 Release Notes & Status",
-   "text": "June 2026 Balance Update – Details & Release Notes\nJune 8, 2026\n\n\n\nNote: This balance change is now live!\n\nFull details of the changes are as follows:\nNidavellir and Myrkheim Realms\n• New Passive Skill added: Resist Stealing\n• Grants immunity to stealing and Ransacking\n\nRonin family\n• Passive Skill added for all members of the family: Weaker Minions\n\n• Mikanagi Miran\n• The x1 Mana Charge now also inflicts a defense reduction stack\n• NEW: Stack (Max 10); Each hit gives its target -5% defense.\n\nNinja family\n• Passive Skill added: Weaker Minions\n• Added for members of the family that did not already have this Skill\n\nBeach Party family\n• Flip (Costume)\n• Resist Water Passive Skill replaced with Empowered Resist Water\n• OLD: Grants immunity to status ailments that dealt Water damage.\n\n• NEW: Grants immunity to status ailments that dealt Water damage. Boosts health by 450 and increases mana by 5% on each resist.\n\nMay Heroes of the Month\n• Clarissa\n• Direct damage increased: 175% -> 185%\n\n• Poison damage increased: 344 -> 460 damage over 2 turns\n\n• Yang Mai\n• Direct damage increased: 370% -> 400%\n\n• Chance for additional hits increased: 60% -> 65%\n\n• Suzuna\n• Heal over time increased: 855 -> 960 HP over 3 turns\n\nFixes\n• Legendary Troops leveling\n• Some under-the-hood refactoring results in minor changes to stat bonuses while leveling troops from min to max\n\n• Stat bonuses at max level are unchanged\n\n• Ivete and Pendulus Clonk\n• Increased healing from \"Heal When Status Ailment Expires or is Cleared\" passive skill to be in line with other members of the Beauty and the Beast family. Healing 10% -> 15%, technically the passive changed",
-   "titel_de": "Balance-Update vom Juni 2026 – Details und Versionshinweise",
-   "kurz_de": "Versionshinweise und Status zu Version 85",
-   "text_de": "Balance-Update vom Juni 2026 – Details und Versionshinweise\n8. Juni 2026\n\n\n\nHinweis: Diese Balance-Änderung ist jetzt live!\n\nDie vollständigen Änderungen lauten wie folgt:\nNidavellir- und Myrkheim-Reiche\n• Neue passive Fertigkeit hinzugefügt: Stehlen widerstehen\n• Gewährt Immunität gegen Stehlen und Plündern\n\nRonin-Familie\n• Passive Fertigkeit für alle Familienmitglieder hinzugefügt: Schwächere Schergen\n\n• Mikanagi Miran\n• Die x1 Manaladung verursacht jetzt auch einen Verteidigungsreduzierungsstapel\n• NEU: Stapel (maximal 10); Jeder Treffer verleiht dem Ziel -5 % Verteidigung.\n\nNinja-Familie\n• Passive Fertigkeit hinzugefügt: Schwächere Schergen\n• Hinzugefügt für Familienmitglieder, die diese Fertigkeit noch nicht hatten\n\nStrandparty-Familie\n• Umdrehen (Kostüm)\n• Passive Fertigkeit „Wasser widerstehen“ ersetzt durch „Mächtige Wasserresistenz“\n• ALT: Gewährt Immunität gegen Statusbeeinträchtigungen, die Wasserschaden verursachten.\n\n• NEU: Gewährt Immunität gegen Statusbeeinträchtigungen, die Wasserschaden verursachten. Erhöht die Gesundheit um 450 und erhöht das Mana um 5 % bei jedem Widerstand.\n\nHelden des Monats Mai\n• Clarissa\n• Direkter Schaden erhöht: 175 % -> 185 %\n\n• Giftschaden erhöht: 344 -> 460 Schaden über 2 Runden\n\n• Yang Mai\n• Direkter Schaden erhöht: 370 % -> 400 %\n\n• Chance auf zusätzliche Treffer erhöht: 60 % -> 65 %\n\n• Suzuna\n• Heilung über Zeit erhöht: 855 -> 960 HP über 3 Runden\n\nKorrekturen\n• Legendäre Truppen aufsteigen\n• Einige Umgestaltungen unter der Haube führen zu geringfügigen Änderungen an den Statusboni beim Leveln von Truppen von der Mindest- auf die Maximalstufe\n\n• Die Statusboni auf der Maximalstufe bleiben unverändert\n\n• Ivete und Pendulus Clonk\n• Erhöhte Heilung durch die passive Fertigkeit „Heilen, wenn die Statusbeeinträchtigung abläuft oder behoben wird“, um mit anderen Mitgliedern der Familie „Die Schöne und das Biest“ mithalten zu können. Heilung 10 % -> 15 %, technisch gesehen hat sich die Passive geändert",
-   "arten": [
-    "balance",
-    "version"
-   ]
   }
  ],
  "kalender": [
