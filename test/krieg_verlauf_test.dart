@@ -130,4 +130,43 @@ void main() {
     b.seiteWechseln('SeRaser');
     expect(b.statistik(wir: false).any((s) => s.name == 'SeRaser'), isTrue);
   });
+
+  test('Echte Lesefehler: unscharfe Überlappung, falsche Seite in Top-Liste, verlesene Namen, Punkte-Abgleich', () {
+    final b = KriegBericht();
+    // Bild 1 endet mit drei Zeilen, die auf Bild 2 wieder oben stehen – einmal verlesen („Bergkristal26“)
+    b.hinzufuegen(const KriegSeite([
+      KriegAngriff('Ragge 5', 61, 'Dirk', false),
+      KriegAngriff('FranzPecker', 88, 'Bergkristall26', false),
+      KriegAngriff('flocke', 17, 'Aeon', true),
+      KriegAngriff('flocke', 56, 'Nevyn2', true),
+      KriegAngriff('JN1904', 108, 'Ragge 5', true),
+    ], [], 5082, 3551, 'Drachenküste', 'Smågodis', 'sieg'));
+    b.hinzufuegen(const KriegSeite([
+      KriegAngriff('FranzPecker', 88, 'Bergkristal26', false),
+      KriegAngriff('flocke', 17, 'Aeon', true),
+      KriegAngriff('flocke', 56, 'Nevyn2', true),
+      KriegAngriff('JNT904', 108, 'Ragge 5', true),
+      KriegAngriff('JNT904', 34, 'Ragge 5', true),
+      KriegAngriff('maxximus171', 72, 'Krille', true),
+    ], [
+      // Top-Liste: Aeon fälschlich als „wir“ erkannt (Porträt-Farbe), maxximus171 verlesen
+      TopEintrag(13, 'flocke', 73, true),
+      TopEintrag(26, 'Aeon', 168, true),
+      TopEintrag(18, 'maxximust', 72, true),
+      TopEintrag(7, 'JN1904', 142, true),
+    ], null, null, null, null, null));
+    b.aufloesen();
+    expect(b.verlauf.length, 7);
+    final wir = b.statistik(wir: true);
+    expect(wir.any((s) => s.name == 'Aeon'), isFalse, reason: 'Aeon greift im Verlauf rot an → Gegner');
+    expect(wir.where((s) => s.name.startsWith('JN')).length, 1);
+    final jn = wir.firstWhere((s) => s.name.startsWith('JN'));
+    expect(jn.angriffe, 2);
+    expect(jn.gesamt, 142);
+    expect(jn.abweichung, isFalse);
+    expect(wir.any((s) => s.name == 'maxximust'), isFalse);
+    expect(wir.firstWhere((s) => s.name == 'maxximus171').topPunkte, 72);
+    expect(wir.where((s) => s.name.startsWith('Bergkrist')).length, 1);
+    expect(wir.firstWhere((s) => s.name == 'flocke').angriffe, 2);
+  });
 }

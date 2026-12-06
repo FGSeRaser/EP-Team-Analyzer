@@ -22,9 +22,14 @@ class KriegWort {
   /// Schrift ist rot/rosa (Gegner) – nur im Angriffsverlauf sinnvoll
   final bool rot;
 
-  /// Zeilen-Hintergrund ist rot (Gegner) – nur bei Top-Angreifer sinnvoll
-  final bool rotHinten;
-  const KriegWort(this.text, this.x0, this.y0, this.x1, this.y1, {this.rot = false, this.rotHinten = false});
+  /// Zeilen-Hintergrund rechts/links neben dem Wort ist rot (Gegner) – nur bei Top-Angreifer sinnvoll.
+  /// Getrennt, weil links vom Namen das (bunte) Porträt sitzt.
+  final bool rotRechts;
+  final bool rotLinks;
+  const KriegWort(this.text, this.x0, this.y0, this.x1, this.y1,
+      {this.rot = false, bool rotHinten = false, bool? rotRechts, bool? rotLinks})
+      : rotRechts = rotRechts ?? rotHinten,
+        rotLinks = rotLinks ?? rotHinten;
   double get my => (y0 + y1) / 2;
   double get h => y1 - y0;
 }
@@ -92,15 +97,46 @@ List<List<KriegWort>> _zeilen(List<KriegWort> w) {
 
 String _name(List<KriegWort> w) => w.map((e) => e.text).join(' ').replaceAll(RegExp(r'\s+'), ' ').trim();
 
-bool _mehrheitRot(List<KriegWort> w, {bool hinten = false}) {
+bool _mehrheitRot(List<KriegWort> w) {
   var rot = 0.0, alle = 0.0;
   for (final x in w) {
     final g = (x.x1 - x.x0).abs();
     alle += g;
-    if (hinten ? x.rotHinten : x.rot) rot += g;
+    if (x.rot) rot += g;
   }
   return alle > 0 && rot / alle > 0.5;
 }
+
+/// Levenshtein-Abstand (für Lesefehler wie „JNT904“/„JN1904“)
+int abstand(String a, String b) {
+  if (a == b) return 0;
+  if (a.isEmpty) return b.length;
+  if (b.isEmpty) return a.length;
+  var vor = List<int>.generate(b.length + 1, (i) => i);
+  for (var i = 1; i <= a.length; i++) {
+    final akt = List<int>.filled(b.length + 1, 0);
+    akt[0] = i;
+    for (var j = 1; j <= b.length; j++) {
+      final k = a.codeUnitAt(i - 1) == b.codeUnitAt(j - 1) ? 0 : 1;
+      final x = vor[j] + 1, y = akt[j - 1] + 1, z = vor[j - 1] + k;
+      akt[j] = x < y ? (x < z ? x : z) : (y < z ? y : z);
+    }
+    vor = akt;
+  }
+  return vor[b.length];
+}
+
+/// Zwei gelesene Namen meinen vermutlich denselben Spieler
+bool nameAehnlich(String a, String b) {
+  final ka = nameSchluessel(a), kb = nameSchluessel(b);
+  if (ka == kb) return true;
+  final l = ka.length > kb.length ? ka.length : kb.length;
+  if (l < 4) return false;
+  return abstand(ka, kb) <= (l >= 8 ? 2 : 1);
+}
+
+bool _zeileGleich(KriegAngriff x, KriegAngriff y) =>
+    x.punkte == y.punkte && nameAehnlich(x.angreifer, y.angreifer) && nameAehnlich(x.verteidiger, y.verteidiger);
 
 /// Ergebnis eines Screenshots
 class KriegSeite {
@@ -202,7 +238,10 @@ KriegSeite kriegSeiteLesen(List<KriegWort> woerter, double breite, double hoehe)
       // Zahlen mitten in der Zeile sind Abzeichen auf dem Porträt (z. B. „2026“, „7“) – weg damit
       final name = _name(z.sublist(1, z.length - 1).where((w) => !_zahl.hasMatch(w.text)).toList());
       if (name.isEmpty) continue;
-      top.add(TopEintrag(int.parse(z.first.text), name, int.parse(z.last.text), !_mehrheitRot(z, hinten: true)));
+      // Seite über den Hintergrund zwischen Name und Punkten (links vom Namen sitzt das bunte Porträt)
+      final namenW = z.sublist(1, z.length - 1).where((w) => !_zahl.hasMatch(w.text)).toList();
+      final rot = (namenW.isNotEmpty && namenW.last.rotRechts) || z.last.rotLinks;
+      top.add(TopEintrag(int.parse(z.first.text), name, int.parse(z.last.text), !rot));
     } else {
       // Mittlere Zahl suchen: die Zahl, die der Bildmitte am nächsten ist
       final mitte = breite / 2;
@@ -229,17 +268,15 @@ KriegSeite kriegSeiteLesen(List<KriegWort> woerter, double breite, double hoehe)
   return KriegSeite(verlauf, top, pWir, pGeg, aWir, aGeg, ergebnis);
 }
 
-/// Wie viele Einträge am Anfang von [neu] waren schon am Ende von [alt]?
-int _ueberlappung<T>(List<T> alt, List<T> neu, String Function(T) k) {
+/// Überlappung zweier Screenshots finden – mit Lesefehlern: Zeilen gelten als gleich, wenn die Punkte
+/// stimmen und die Namen ähnlich sind; bei längeren Überlappungen darf eine Zeile ganz abweichen.
+int _ueberlappungUnscharf(List<KriegAngriff> alt, List<KriegAngriff> neu) {
   for (var n = alt.length < neu.length ? alt.length : neu.length; n >= 1; n--) {
-    var ok = true;
+    var treffer = 0;
     for (var i = 0; i < n; i++) {
-      if (k(alt[alt.length - n + i]) != k(neu[i])) {
-        ok = false;
-        break;
-      }
+      if (_zeileGleich(alt[alt.length - n + i], neu[i])) treffer++;
     }
-    if (ok) return n;
+    if (treffer == n || (n >= 4 && treffer >= n - 1)) return n;
   }
   return 0;
 }
@@ -261,7 +298,7 @@ class KriegBericht {
     allianzGegner ??= s.allianzGegner;
     ergebnis ??= s.ergebnis;
     if (s.verlauf.isNotEmpty) {
-      final n = _ueberlappung<KriegAngriff>(verlauf, s.verlauf, (a) => a.schluessel);
+      final n = _ueberlappungUnscharf(verlauf, s.verlauf);
       verlauf.addAll(s.verlauf.skip(n));
     }
     for (final t in s.top) {
@@ -292,7 +329,85 @@ class KriegBericht {
       final wir = sa ?? (sv == null ? a.wir : !sv);
       verlauf[i] = KriegAngriff(a.angreifer, a.punkte, a.verteidiger, wir, sicher: sa != null || sv != null);
     }
+    zusammengefuehrt += _seitenAusVerlauf();
+    zusammengefuehrt += _aehnlicheZusammenfuehren();
+    zusammengefuehrt += _ueberPunkteZusammenfuehren();
     zusammengefuehrt += abgeschnitteneZusammenfuehren();
+  }
+
+  /// Wie oft kommt ein Name vor (Verlauf zählt, Top-Liste einmal)
+  Map<String, int> _vorkommen() {
+    final m = <String, int>{};
+    for (final a in verlauf) {
+      m[nameSchluessel(a.angreifer)] = (m[nameSchluessel(a.angreifer)] ?? 0) + 1;
+      m[nameSchluessel(a.verteidiger)] = (m[nameSchluessel(a.verteidiger)] ?? 0) + 1;
+    }
+    for (final t in top.values) {
+      m[nameSchluessel(t.name)] = (m[nameSchluessel(t.name)] ?? 0) + 1;
+    }
+    return m;
+  }
+
+  /// Seite der Top-Einträge über den Verlauf korrigieren (die Schriftfarbe im Verlauf ist zuverlässiger)
+  int _seitenAusVerlauf() {
+    final stimmen = <String, int>{};
+    for (final a in verlauf.where((a) => a.sicher)) {
+      stimmen[nameSchluessel(a.angreifer)] = (stimmen[nameSchluessel(a.angreifer)] ?? 0) + (a.wir ? 1 : -1);
+      stimmen[nameSchluessel(a.verteidiger)] = (stimmen[nameSchluessel(a.verteidiger)] ?? 0) + (a.wir ? -1 : 1);
+    }
+    for (final e in top.entries.toList()) {
+      final st = stimmen[e.key];
+      if (st == null || st == 0) continue;
+      final wir = st > 0;
+      if (e.value.wir != wir) top[e.key] = TopEintrag(e.value.platz, e.value.name, e.value.punkte, wir);
+    }
+    return 0;
+  }
+
+  /// Leicht verlesene Namen derselben Seite zusammenführen („JNT904“ → „JN1904“, „BenkKenobi“ → „BenKenobi“)
+  int _aehnlicheZusammenfuehren() {
+    var n = 0;
+    for (final wir in [true, false]) {
+      var geaendert = true;
+      while (geaendert) {
+        geaendert = false;
+        final namen = statistik(wir: wir).map((s) => s.name).toList();
+        final vk = _vorkommen();
+        outer:
+        for (var i = 0; i < namen.length; i++) {
+          for (var j = i + 1; j < namen.length; j++) {
+            if (!nameAehnlich(namen[i], namen[j])) continue;
+            final a = vk[nameSchluessel(namen[i])] ?? 0, b = vk[nameSchluessel(namen[j])] ?? 0;
+            final (weg, bleibt) = a >= b ? (namen[j], namen[i]) : (namen[i], namen[j]);
+            umbenennen(weg, bleibt);
+            n++;
+            geaendert = true;
+            break outer;
+          }
+        }
+      }
+    }
+    return n;
+  }
+
+  /// Top-Eintrag ohne Verlauf + Spieler mit Verlauf ohne Top-Eintrag und gleicher Punktsumme = derselbe Spieler
+  /// (z. B. „maxximust“ in der Top-Liste, „maxximus171“ im Verlauf)
+  int _ueberPunkteZusammenfuehren() {
+    var n = 0;
+    for (final wir in [true, false]) {
+      final st = statistik(wir: wir);
+      final ohneVerlauf = st.where((s) => s.angriffe == 0 && s.verteidigt == 0 && s.topPunkte != null).toList();
+      final ohneTop = st.where((s) => s.angriffe > 0 && s.topPunkte == null).toList();
+      for (final t in ohneVerlauf) {
+        final passend = ohneTop.where((s) => s.punkte == t.topPunkte).toList();
+        if (passend.length == 1) {
+          umbenennen(t.name, passend.first.name);
+          ohneTop.remove(passend.first);
+          n++;
+        }
+      }
+    }
+    return n;
   }
 
   // ------------------------------------------------------------ Namen bearbeiten
@@ -407,6 +522,10 @@ class KriegBericht {
     return m.values.toList()..sort((a, b) => b.gesamt.compareTo(a.gesamt));
   }
 
+  /// Kontrolle: Summen aus Verlauf und Top-Liste je Seite
+  int summeVerlauf(bool wir) => verlauf.where((a) => a.wir == wir).fold(0, (x, a) => x + a.punkte);
+  int summeTop(bool wir) => top.values.where((t) => t.wir == wir).fold(0, (x, t) => x + t.punkte);
+
   int get meisteAngriffe {
     final l = statistik(wir: true);
     return l.isEmpty ? 0 : l.map((s) => s.angriffe).reduce((a, b) => a > b ? a : b);
@@ -508,8 +627,8 @@ class SpielerStatistik {
   int? topPlatz;
   SpielerStatistik(this.name);
 
-  /// Gesamtpunkte: aus dem Verlauf, sonst aus der Top-Liste
-  int get gesamt => punkte > 0 || topPunkte == null ? punkte : topPunkte!;
+  /// Gesamtpunkte: offiziell aus der Top-Liste, sonst aus dem Verlauf zusammengezählt
+  int get gesamt => topPunkte ?? punkte;
   double get schnitt => angriffe == 0 ? 0 : punkte / angriffe;
   double get abgegebenSchnitt => verteidigt == 0 ? 0 : abgegeben / verteidigt;
 

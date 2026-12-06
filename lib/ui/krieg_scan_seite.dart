@@ -272,8 +272,18 @@ class _KriegBerichtAnsichtState extends State<KriegBerichtAnsicht> {
                   '${widget.bilder == null ? '' : ' from ${widget.bilder} images'}'),
               style: t.textTheme.bodySmall,
             ),
+            if (b.verlauf.isNotEmpty && b.top.isNotEmpty)
+              Builder(builder: (_) {
+                final v = b.summeVerlauf(true), tp = b.summeTop(true);
+                final ok = v == tp;
+                return Text(
+                  tx('Kontrolle ${b.allianzWir ?? 'wir'}: Verlauf $v · Top-Liste $tp${pw == null ? '' : ' · Spielstand $pw'}${ok ? ' ✓' : ' – Abweichung: evtl. fehlt ein Screenshot oder eine Zeile wurde falsch gelesen (⚠️ in der Tabelle)'}',
+                      'Check ${b.allianzWir ?? 'us'}: history $v · top list $tp${pw == null ? '' : ' · score $pw'}${ok ? ' ✓' : ' – mismatch: a screenshot may be missing or a row misread (⚠️ in the table)'}'),
+                  style: t.textTheme.bodySmall?.copyWith(color: ok ? Colors.green : Colors.orange),
+                );
+              }),
             if (b.zusammengefuehrt > 0)
-              Text(tx('${b.zusammengefuehrt} abgeschnittene Namen automatisch zusammengeführt.', '${b.zusammengefuehrt} cut-off names merged automatically.'),
+              Text(tx('${b.zusammengefuehrt} verlesene/abgeschnittene Namen automatisch zusammengeführt.', '${b.zusammengefuehrt} misread/cut-off names merged automatically.'),
                   style: t.textTheme.bodySmall),
             if (b.unsicher > 0)
               Text(tx('⚠️ ${b.unsicher} Angriffe konnten keiner Seite sicher zugeordnet werden.', '⚠️ ${b.unsicher} attacks could not be assigned to a side.'),
@@ -361,9 +371,9 @@ class _KriegBerichtAnsichtState extends State<KriegBerichtAnsicht> {
         padding: const EdgeInsets.symmetric(horizontal: 16),
         child: Text(
             tx('Namen antippen zum Umbenennen, Zusammenführen (z. B. halb gelesene Namen), Seite wechseln oder Löschen. '
-                'Punkte/Angr./Ø/Bester/0 Pkt: eigene Angriffe. Angegriffen/Ø abgegeben: wie oft die Verteidigung angegriffen wurde und wie viele Punkte der Gegner im Schnitt geholt hat (weniger = besser). Ohne Verlauf kommen die Punkte aus der Top-Angreifer-Liste.',
+                'Punkte/Angr./Ø/Bester/0 Pkt: eigene Angriffe. Angegriffen/Ø abgegeben: wie oft die Verteidigung angegriffen wurde und wie viele Punkte der Gegner im Schnitt geholt hat (weniger = besser). „Punkte“ ist der offizielle Wert aus der Top-Angreifer-Liste (sonst die Summe aus dem Verlauf); ⚠️ = Verlauf ergibt eine andere Summe.',
                 'Tap a name to rename, merge (e.g. half-read names), switch side or delete. '
-                'Points/Att./Avg/Best/0 pts: own attacks. Attacked/Avg lost: how often the defense was attacked and how many points the enemy got on average (lower = better). Without history, points come from the top attackers list.'),
+                'Points/Att./Avg/Best/0 pts: own attacks. Attacked/Avg lost: how often the defense was attacked and how many points the enemy got on average (lower = better). "Points" is the official value from the top attackers list (otherwise the history sum); ⚠️ = history gives a different sum.'),
             style: t.textTheme.bodySmall),
       ),
     ]);

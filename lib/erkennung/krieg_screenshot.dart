@@ -24,24 +24,23 @@ bool _schriftRot(Bild b, double x0, double y0, double x1, double y1) {
   return hell > 8 && rot / hell > 0.3;
 }
 
-/// Ist der Zeilen-Hintergrund neben dem Wort rot? (Gegner in der Top-Angreifer-Liste)
-bool _hintergrundRot(Bild b, double x0, double y0, double x1, double y1) {
+/// Ist der Zeilen-Hintergrund im Streifen xa..xb rot? (Gegner in der Top-Angreifer-Liste: rosa, wir: hellblau)
+bool _hintergrundRot(Bild b, double xa0, double xb0, double y0, double y1) {
   var r = 0, bl = 0, n = 0;
-  final ya = (y0 + (y1 - y0) * 0.2).clamp(0, b.h - 1).toInt(), yb = (y1 - (y1 - y0) * 0.2).clamp(0, b.h - 1).toInt();
-  for (final xs in [
-    [x1 + 6, x1 + 40],
-    [x0 - 40, x0 - 6],
-  ]) {
-    final xa = xs[0].clamp(0, b.w - 1).toInt(), xb = xs[1].clamp(0, b.w - 1).toInt();
-    for (var y = ya; y <= yb; y += 2) {
-      for (var x = xa; x <= xb; x += 2) {
-        r += b.r(x, y);
-        bl += b.b(x, y);
-        n++;
-      }
+  final ya = (y0 + (y1 - y0) * 0.25).clamp(0, b.h - 1).toInt(), yb = (y1 - (y1 - y0) * 0.25).clamp(0, b.h - 1).toInt();
+  final xa = xa0.clamp(0, b.w - 1).toInt(), xb = xb0.clamp(0, b.w - 1).toInt();
+  for (var y = ya; y <= yb; y += 2) {
+    for (var x = xa; x <= xb; x += 2) {
+      final pr = b.r(x, y), pg = b.g(x, y), pb = b.b(x, y);
+      // Schrift (weiß) und Umrandung (schwarz) überspringen – nur Hintergrund zählt
+      final hell = (pr + pg + pb) ~/ 3;
+      if (hell > 235 || hell < 60) continue;
+      r += pr;
+      bl += pb;
+      n++;
     }
   }
-  return n > 0 && (r - bl) / n > 25;
+  return n > 4 && (r - bl) / n > 25;
 }
 
 /// Wörter (Elemente) mit Position und Farbe aus dem Screenshot lesen
@@ -58,7 +57,9 @@ Future<List<KriegWort>> kriegWoerterLesen(Screenshot s) async {
           final r = e.boundingBox;
           final x0 = r.left * f, y0 = r.top * f, x1 = r.right * f, y1 = r.bottom * f;
           out.add(KriegWort(e.text, x0, y0, x1, y1,
-              rot: _schriftRot(s.bild, x0, y0, x1, y1), rotHinten: _hintergrundRot(s.bild, x0, y0, x1, y1)));
+              rot: _schriftRot(s.bild, x0, y0, x1, y1),
+              rotRechts: _hintergrundRot(s.bild, x1 + 6, x1 + 50, y0, y1),
+              rotLinks: _hintergrundRot(s.bild, x0 - 50, x0 - 6, y0, y1)));
         }
       }
     }
