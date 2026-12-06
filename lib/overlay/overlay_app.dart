@@ -24,6 +24,9 @@ class _OverlayHuelleState extends State<OverlayHuelle> {
   final _sammlung = Sammlung()..laden();
   bool _offen = false;
   bool _appGebaut = false;
+
+  /// Fenster wird gerade aufgezogen – solange nicht wegen „klein“ zurückspringen
+  bool _wechselt = false;
   OverlayPosition? _blasenPos;
 
   @override
@@ -57,13 +60,21 @@ class _OverlayHuelleState extends State<OverlayHuelle> {
     try {
       _blasenPos = await FlutterOverlayWindow.getOverlayPosition();
     } catch (_) {}
+    _wechselt = true;
     setState(() {
       _offen = true;
       _appGebaut = true;
     });
-    // Tastatur erlauben (Chat), dann unten über die ganze Breite aufziehen
-    await FlutterOverlayWindow.updateFlag(OverlayFlag.focusPointer);
-    await FlutterOverlayWindow.updateOverlay(x: 0, y: 0, width: WindowSize.matchParent, height: (h * 0.62).round(), enableDrag: false);
+    try {
+      // Tastatur erlauben (Chat), dann unten über die ganze Breite aufziehen
+      await FlutterOverlayWindow.updateFlag(OverlayFlag.focusPointer);
+      await FlutterOverlayWindow.updateOverlay(x: 0, y: 0, width: WindowSize.matchParent, height: (h * 0.62).round(), enableDrag: false);
+      // Kurz warten, bis Android das Fenster wirklich vergrößert hat
+      await Future<void>.delayed(const Duration(milliseconds: 400));
+    } finally {
+      _wechselt = false;
+    }
+    if (mounted) setState(() {});
   }
 
   Future<void> _zuklappen() async {
@@ -110,19 +121,31 @@ class _OverlayHuelleState extends State<OverlayHuelle> {
   Widget build(BuildContext context) {
     return Directionality(
       textDirection: TextDirection.ltr,
-      child: Stack(children: [
-        // Die App bleibt nach dem ersten Öffnen im Speicher – beim nächsten Aufklappen ist sie sofort da
-        if (_appGebaut)
-          Offstage(
-            offstage: !_offen,
-            child: AnalyzerApp(sammlung: _sammlung, kopf: _kopf),
-          ),
-        if (!_offen)
-          ValueListenableBuilder<bool>(
-            valueListenable: AutoScan.aktiv,
-            builder: (context, scan, _) => scan ? _scanPunkt() : _blase(),
-          ),
-      ]),
+      child: LayoutBuilder(builder: (context, c) {
+        // Entscheidend ist die echte Fenstergröße: Ist das Fenster klein (z. B. weil die Blase
+        // mit dem Spiel neu gestartet wurde, während die App noch „offen“ im Speicher lag),
+        // wird immer die Blase gezeigt – sonst sähe man nur eine Ecke der App und nichts reagiert.
+        final klein = c.maxWidth < 160 || c.maxHeight < 160;
+        final offen = _offen && !klein;
+        if (_offen && klein && !_wechselt) {
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (mounted && !_wechselt) setState(() => _offen = false);
+          });
+        }
+        return Stack(children: [
+          // Die App bleibt nach dem ersten Öffnen im Speicher – beim nächsten Aufklappen ist sie sofort da
+          if (_appGebaut)
+            Offstage(
+              offstage: !offen,
+              child: AnalyzerApp(sammlung: _sammlung, kopf: _kopf),
+            ),
+          if (!offen)
+            ValueListenableBuilder<bool>(
+              valueListenable: AutoScan.aktiv,
+              builder: (context, scan, _) => scan ? _scanPunkt() : _blase(),
+            ),
+        ]);
+      }),
     );
   }
 
