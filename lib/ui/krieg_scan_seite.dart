@@ -115,7 +115,10 @@ class _KriegScanSeiteState extends State<KriegScanSeite> {
 class KriegBerichtAnsicht extends StatefulWidget {
   final KriegBericht bericht;
   final int? bilder;
-  const KriegBerichtAnsicht({super.key, required this.bericht, this.bilder});
+
+  /// Nach dem Bearbeiten von Namen (z. B. zum Speichern einer gespeicherten Auswertung)
+  final VoidCallback? geaendert;
+  const KriegBerichtAnsicht({super.key, required this.bericht, this.bilder, this.geaendert});
 
   @override
   State<KriegBerichtAnsicht> createState() => _KriegBerichtAnsichtState();
@@ -123,6 +126,112 @@ class KriegBerichtAnsicht extends StatefulWidget {
 
 class _KriegBerichtAnsichtState extends State<KriegBerichtAnsicht> {
   bool _gegner = false;
+
+  void _fertig() {
+    setState(() {});
+    widget.geaendert?.call();
+  }
+
+  /// Name antippen: umbenennen / zusammenführen, Seite wechseln, löschen
+  Future<void> _bearbeiten(String name) async {
+    final b = widget.bericht;
+    final feld = TextEditingController(text: name);
+    final andere = b.namenDerSeite(!_gegner).where((n) => n != name).toList();
+    // Ähnliche Namen nach vorne (gleicher Anfang)
+    final k = nameSchluessel(name);
+    andere.sort((x, y) {
+      int p(String n) {
+        final s = nameSchluessel(n);
+        return s.startsWith(k) || k.startsWith(s) ? 0 : (s.contains(k.length > 3 ? k.substring(0, 3) : k) ? 1 : 2);
+      }
+
+      final c = p(x).compareTo(p(y));
+      return c != 0 ? c : x.compareTo(y);
+    });
+    final aktion = await showModalBottomSheet<String>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (c) => StatefulBuilder(
+        builder: (c, setSheet) => Padding(
+          padding: EdgeInsets.fromLTRB(16, 0, 16, MediaQuery.of(c).viewInsets.bottom + 16),
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Text(tx('Spieler bearbeiten', 'Edit player'), style: Theme.of(c).textTheme.titleLarge),
+            const SizedBox(height: 12),
+            TextField(
+              controller: feld,
+              autofocus: true,
+              decoration: InputDecoration(
+                labelText: tx('Name', 'Name'),
+                helperText: tx('Gibt es den Namen schon, werden beide zusammengeführt.', 'If the name already exists, both are merged.'),
+                border: const OutlineInputBorder(),
+              ),
+            ),
+            if (andere.isNotEmpty) ...[
+              const SizedBox(height: 10),
+              Text(tx('Zusammenführen mit …', 'Merge with …'), style: Theme.of(c).textTheme.labelLarge),
+              const SizedBox(height: 4),
+              Wrap(spacing: 6, runSpacing: 6, children: [
+                for (final n in andere.take(12))
+                  ActionChip(
+                    label: Text(n),
+                    onPressed: () => setSheet(() => feld.text = n),
+                  ),
+              ]),
+            ],
+            const SizedBox(height: 14),
+            FilledButton.icon(
+              onPressed: () => Navigator.pop(c, 'umbenennen'),
+              icon: const Icon(Icons.check),
+              label: Text(tx('Übernehmen', 'Apply')),
+            ),
+            const SizedBox(height: 6),
+            Row(children: [
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: () => Navigator.pop(c, 'seite'),
+                  icon: const Icon(Icons.swap_horiz),
+                  label: Text(_gegner ? tx('Gehört zu uns', 'Belongs to us') : tx('Gehört zum Gegner', 'Belongs to enemy')),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: OutlinedButton.icon(
+                  style: OutlinedButton.styleFrom(foregroundColor: Theme.of(c).colorScheme.error),
+                  onPressed: () => Navigator.pop(c, 'loeschen'),
+                  icon: const Icon(Icons.delete_outline),
+                  label: Text(tx('Löschen', 'Delete')),
+                ),
+              ),
+            ]),
+          ]),
+        ),
+      ),
+    );
+    if (!mounted || aktion == null) return;
+    switch (aktion) {
+      case 'umbenennen':
+        if (feld.text.trim().isNotEmpty && feld.text.trim() != name) b.umbenennen(name, feld.text.trim());
+      case 'seite':
+        b.seiteWechseln(name);
+      case 'loeschen':
+        final ok = await showDialog<bool>(
+          context: context,
+          builder: (c) => AlertDialog(
+            title: Text(tx('$name löschen?', 'Delete $name?')),
+            content: Text(tx('Alle Angriffe und Verteidigungen dieses Namens werden entfernt. Ist es nur ein halb gelesener Name, besser „Zusammenführen“ nehmen.',
+                'All attacks and defenses of this name are removed. If it is just a half-read name, better use "Merge".')),
+            actions: [
+              TextButton(onPressed: () => Navigator.pop(c, false), child: Text(tx('Abbrechen', 'Cancel'))),
+              FilledButton(onPressed: () => Navigator.pop(c, true), child: Text(tx('Löschen', 'Delete'))),
+            ],
+          ),
+        );
+        if (ok != true) return;
+        b.entfernen(name);
+    }
+    _fertig();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -163,6 +272,9 @@ class _KriegBerichtAnsichtState extends State<KriegBerichtAnsicht> {
                   '${widget.bilder == null ? '' : ' from ${widget.bilder} images'}'),
               style: t.textTheme.bodySmall,
             ),
+            if (b.zusammengefuehrt > 0)
+              Text(tx('${b.zusammengefuehrt} abgeschnittene Namen automatisch zusammengeführt.', '${b.zusammengefuehrt} cut-off names merged automatically.'),
+                  style: t.textTheme.bodySmall),
             if (b.unsicher > 0)
               Text(tx('⚠️ ${b.unsicher} Angriffe konnten keiner Seite sicher zugeordnet werden.', '⚠️ ${b.unsicher} attacks could not be assigned to a side.'),
                   style: t.textTheme.bodySmall?.copyWith(color: t.colorScheme.error)),
@@ -225,8 +337,8 @@ class _KriegBerichtAnsichtState extends State<KriegBerichtAnsicht> {
           rows: [
             for (final s in liste)
               DataRow(cells: [
-                DataCell(Row(mainAxisSize: MainAxisSize.min, children: [
-                  Text(s.name),
+                DataCell(onTap: () => _bearbeiten(s.name), Row(mainAxisSize: MainAxisSize.min, children: [
+                  Text(s.name, style: const TextStyle(decoration: TextDecoration.underline, decorationStyle: TextDecorationStyle.dotted)),
                   if (s.abweichung)
                     Tooltip(
                       message: tx('Top-Liste sagt ${s.topPunkte} – evtl. fehlt ein Screenshot vom Verlauf', 'Top list says ${s.topPunkte} – a history screenshot may be missing'),
@@ -248,7 +360,9 @@ class _KriegBerichtAnsichtState extends State<KriegBerichtAnsicht> {
       Padding(
         padding: const EdgeInsets.symmetric(horizontal: 16),
         child: Text(
-            tx('Punkte/Angr./Ø/Bester/0 Pkt: eigene Angriffe. Angegriffen/Ø abgegeben: wie oft die Verteidigung angegriffen wurde und wie viele Punkte der Gegner im Schnitt geholt hat (weniger = besser). Ohne Verlauf kommen die Punkte aus der Top-Angreifer-Liste.',
+            tx('Namen antippen zum Umbenennen, Zusammenführen (z. B. halb gelesene Namen), Seite wechseln oder Löschen. '
+                'Punkte/Angr./Ø/Bester/0 Pkt: eigene Angriffe. Angegriffen/Ø abgegeben: wie oft die Verteidigung angegriffen wurde und wie viele Punkte der Gegner im Schnitt geholt hat (weniger = besser). Ohne Verlauf kommen die Punkte aus der Top-Angreifer-Liste.',
+                'Tap a name to rename, merge (e.g. half-read names), switch side or delete. '
                 'Points/Att./Avg/Best/0 pts: own attacks. Attacked/Avg lost: how often the defense was attacked and how many points the enemy got on average (lower = better). Without history, points come from the top attackers list.'),
             style: t.textTheme.bodySmall),
       ),

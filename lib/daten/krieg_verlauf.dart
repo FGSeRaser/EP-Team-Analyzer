@@ -271,6 +271,9 @@ class KriegBericht {
 
   bool get leer => verlauf.isEmpty && top.isEmpty;
 
+  /// Wie viele abgeschnittene Namen beim Einlesen zusammengeführt wurden
+  int zusammengefuehrt = 0;
+
   /// Angriffe mit unklarer Farbe über bekannte Namen der Seiten zuordnen
   void aufloesen() {
     final seite = <String, bool>{};
@@ -289,7 +292,76 @@ class KriegBericht {
       final wir = sa ?? (sv == null ? a.wir : !sv);
       verlauf[i] = KriegAngriff(a.angreifer, a.punkte, a.verteidiger, wir, sicher: sa != null || sv != null);
     }
+    zusammengefuehrt += abgeschnitteneZusammenfuehren();
   }
+
+  // ------------------------------------------------------------ Namen bearbeiten
+
+  bool _gleich(String a, String b) => nameSchluessel(a) == nameSchluessel(b);
+
+  /// Namen ändern – gibt es den neuen Namen schon, werden beide zusammengeführt
+  void umbenennen(String alt, String neu) {
+    neu = neu.trim();
+    if (neu.isEmpty) return;
+    for (var i = 0; i < verlauf.length; i++) {
+      final a = verlauf[i];
+      if (_gleich(a.angreifer, alt) || _gleich(a.verteidiger, alt)) {
+        verlauf[i] = KriegAngriff(_gleich(a.angreifer, alt) ? neu : a.angreifer, a.punkte,
+            _gleich(a.verteidiger, alt) ? neu : a.verteidiger, a.wir, sicher: a.sicher);
+      }
+    }
+    final t = top.remove(nameSchluessel(alt));
+    if (t != null) {
+      final vorhanden = top[nameSchluessel(neu)];
+      // Beim Zusammenführen den Eintrag mit mehr Punkten behalten (der vollständig gelesene)
+      if (vorhanden == null || t.punkte > vorhanden.punkte) {
+        top[nameSchluessel(neu)] = TopEintrag(t.platz, neu, t.punkte, t.wir);
+      }
+    }
+    final v = top[nameSchluessel(neu)];
+    if (v != null && v.name != neu) top[nameSchluessel(neu)] = TopEintrag(v.platz, neu, v.punkte, v.wir);
+  }
+
+  /// Spieler komplett entfernen (seine Angriffe und Verteidigungen und der Top-Eintrag)
+  void entfernen(String name) {
+    verlauf.removeWhere((a) => _gleich(a.angreifer, name) || _gleich(a.verteidiger, name));
+    top.remove(nameSchluessel(name));
+  }
+
+  /// Spieler gehört doch zur anderen Allianz
+  void seiteWechseln(String name) {
+    for (var i = 0; i < verlauf.length; i++) {
+      final a = verlauf[i];
+      if (_gleich(a.angreifer, name) || _gleich(a.verteidiger, name)) {
+        verlauf[i] = KriegAngriff(a.angreifer, a.punkte, a.verteidiger, !a.wir);
+      }
+    }
+    final t = top[nameSchluessel(name)];
+    if (t != null) top[nameSchluessel(name)] = TopEintrag(t.platz, t.name, t.punkte, !t.wir);
+  }
+
+  /// Abgeschnitten gelesene Namen („Herzog“, „Rez_Dem“) mit dem vollständigen Namen derselben Seite
+  /// zusammenführen, wenn es genau einen passenden längeren Namen gibt. Gibt die Anzahl zurück.
+  int abgeschnitteneZusammenfuehren() {
+    var n = 0;
+    for (final wir in [true, false]) {
+      final namen = statistik(wir: wir).map((s) => s.name).toList();
+      for (final kurz in namen) {
+        final k = nameSchluessel(kurz);
+        // Vorsichtig: kurze Namen („Dirk“) und „Nevyn“/„Nevyn2“ (nur 1 Zeichen mehr) nicht automatisch zusammenlegen
+        if (k.length < 5) continue;
+        final lang = namen.where((x) => nameSchluessel(x).length >= k.length + 2 && nameSchluessel(x).startsWith(k)).toList();
+        if (lang.length == 1) {
+          umbenennen(kurz, lang.first);
+          n++;
+        }
+      }
+    }
+    return n;
+  }
+
+  /// Alle Namen einer Seite (für Vorschläge beim Umbenennen)
+  List<String> namenDerSeite(bool wir) => statistik(wir: wir).map((s) => s.name).toList()..sort();
 
   /// Wie viele Angriffe konnten keiner Seite sicher zugeordnet werden?
   int get unsicher => verlauf.where((a) => !a.sicher).length;

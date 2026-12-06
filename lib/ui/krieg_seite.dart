@@ -142,7 +142,18 @@ class _KriegDetailSeiteState extends State<KriegDetailSeite> {
       body: ListView(padding: const EdgeInsets.only(bottom: 24), children: [
         if (k.bericht != null) ...[
           const SizedBox(height: 12),
-          KriegBerichtAnsicht(bericht: k.bericht!),
+          KriegBerichtAnsicht(
+            bericht: k.bericht!,
+            geaendert: widget.speichern == null
+                ? null
+                : () async {
+                    final neu = k.bericht!.alsAuswertung(datum: k.info.datum)
+                      ..info.staerkeWir = k.info.staerkeWir
+                      ..info.staerkeGegner = k.info.staerkeGegner;
+                    await widget.speichern!(neu);
+                    if (mounted) setState(() => k = neu);
+                  },
+          ),
           const Divider(height: 32),
         ],
         Card(

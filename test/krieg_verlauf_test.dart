@@ -102,4 +102,32 @@ void main() {
     expect(b.verlauf[1].wir, isFalse);
     expect(b.unsicher, 0);
   });
+
+  test('Namen: abgeschnittene automatisch zusammenführen, umbenennen, löschen, Seite wechseln', () {
+    final b = KriegBericht();
+    b.hinzufuegen(const KriegSeite([
+      KriegAngriff('Herzog Igzorn', 29, 'Nevyn2', true),
+      KriegAngriff('Herzog', 80, 'Strong king', true),
+      KriegAngriff('Dirk', 107, 'Rez_Demorel', true),
+      KriegAngriff('Dirk2', 50, 'Rez_Demorel', true),
+      KriegAngriff('Nevyn', 14, 'SeRaser', false),
+    ], [], null, null, null, null, null));
+    b.aufloesen();
+    final wir = b.statistik(wir: true);
+    // „Herzog“ gehört zu „Herzog Igzorn“, „Dirk“ und „Dirk2“ bleiben getrennt
+    expect(wir.firstWhere((s) => s.name == 'Herzog Igzorn').angriffe, 2);
+    expect(wir.any((s) => s.name == 'Herzog'), isFalse);
+    expect(wir.any((s) => s.name == 'Dirk2'), isTrue);
+    expect(b.zusammengefuehrt, 1);
+    // „Nevyn“ von Hand mit „Nevyn2“ zusammenführen
+    b.umbenennen('Nevyn', 'Nevyn2');
+    final geg = b.statistik(wir: false);
+    final nev = geg.firstWhere((s) => s.name == 'Nevyn2');
+    expect(nev.angriffe, 1);
+    expect(nev.verteidigt, 1);
+    b.entfernen('Dirk2');
+    expect(b.statistik(wir: true).any((s) => s.name == 'Dirk2'), isFalse);
+    b.seiteWechseln('SeRaser');
+    expect(b.statistik(wir: false).any((s) => s.name == 'SeRaser'), isTrue);
+  });
 }
