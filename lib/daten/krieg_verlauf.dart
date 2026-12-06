@@ -132,7 +132,9 @@ bool nameAehnlich(String a, String b) {
   if (ka == kb) return true;
   final l = ka.length > kb.length ? ka.length : kb.length;
   if (l < 4) return false;
-  return abstand(ka, kb) <= (l >= 8 ? 2 : 1);
+  // Kurze Namen: nur ein vertauschtes Zeichen („JNT904“/„JN1904“) – „Dirk“/„Dirk2“ bleiben getrennt
+  if (l < 8) return ka.length == kb.length && abstand(ka, kb) <= 1;
+  return abstand(ka, kb) <= 2;
 }
 
 bool _zeileGleich(KriegAngriff x, KriegAngriff y) =>
