@@ -249,6 +249,8 @@ class KriegBericht {
   final List<KriegAngriff> verlauf = [];
   final Map<String, TopEintrag> top = {};
   int? punkteWir, punkteGegner;
+
+  KriegBericht();
   String? allianzWir, allianzGegner, ergebnis;
 
   /// Screenshots in der Reihenfolge hinzufügen, in der man durch die Liste scrollt
