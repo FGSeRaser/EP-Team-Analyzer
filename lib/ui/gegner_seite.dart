@@ -16,6 +16,7 @@ import '../erkennung/erkennung.dart';
 import '../erkennung/screenshot.dart';
 import '../overlay/auto_scan.dart';
 import '../overlay/overlay_steuerung.dart';
+import '../overlay/scan_foto.dart';
 import 'gegner_held_sheet.dart';
 import 'held_detail.dart';
 import 'helden_liste.dart';
@@ -164,9 +165,8 @@ class _GegnerSeiteState extends State<GegnerSeite> {
     await OverlaySteuerung.aufklappen?.call();
     if (!mounted) return;
     if (bild == null) {
-      setState(() => _meldung = fehler ??
-          tx('Kein Gegnerteam erkannt (abgebrochen oder Zeit abgelaufen). Öffne im Spiel die Verteidigung des Gegners und versuch es nochmal.',
-              'No enemy team recognized (cancelled or timed out). Open the enemy defense in the game and try again.'));
+      setState(() => _meldung = '${fehler ?? tx('Kein Gegnerteam erkannt (abgebrochen oder Zeit abgelaufen). Öffne im Spiel die Verteidigung des Gegners und versuch es nochmal.', 'No enemy team recognized (cancelled or timed out). Open the enemy defense in the game and try again.')}'
+          '${AutoScan.diagnose.isEmpty ? '' : '\n(${AutoScan.diagnose})'}');
       return;
     }
     _uebernehmen(bild.beste, bild.erg, bild.texte);
@@ -309,6 +309,15 @@ class _GegnerSeiteState extends State<GegnerSeite> {
             ),
           if (_meldung != null)
             Padding(padding: const EdgeInsets.fromLTRB(16, 8, 16, 0), child: Text(_meldung!, style: t.textTheme.bodySmall)),
+          if (imOverlay && AutoScan.letztesFoto != null && _gegner.any((g) => g == null))
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton.icon(
+                onPressed: () => scanFotoZeigen(context),
+                icon: const Icon(Icons.image_search, size: 18),
+                label: Text(tx('Letztes Scan-Foto ansehen', 'View last scan photo')),
+              ),
+            ),
           Padding(
             padding: const EdgeInsets.fromLTRB(8, 12, 8, 4),
             child: Row(children: [

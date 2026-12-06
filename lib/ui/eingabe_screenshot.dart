@@ -12,6 +12,7 @@ import '../erkennung/kartentext.dart';
 import '../erkennung/screenshot.dart';
 import '../overlay/auto_scan.dart';
 import '../overlay/overlay_steuerung.dart';
+import '../overlay/scan_foto.dart';
 import 'bestaetigung.dart';
 
 class _Aufnahme {
@@ -77,8 +78,12 @@ class _EingabeScreenshotState extends State<EingabeScreenshot> {
     if (!mounted) return;
     if (bilder.isEmpty) {
       messenger.showSnackBar(SnackBar(
-          content: Text(fehler ?? tx('Keine Helden erkannt. Öffne im Spiel deine Helden-Liste und scrolle langsam mit kurzen Pausen.',
-              'No heroes recognized. Open your hero list in the game and scroll slowly with short pauses.'))));
+          duration: const Duration(seconds: 12),
+          action: AutoScan.letztesFoto == null
+              ? null
+              : SnackBarAction(label: tx('Foto', 'Photo'), onPressed: () => scanFotoZeigen(context)),
+          content: Text('${fehler ?? tx('Keine Helden erkannt. Öffne im Spiel deine Helden-Liste und scrolle langsam mit kurzen Pausen.', 'No heroes recognized. Open your hero list in the game and scroll slowly with short pauses.')}'
+              '${AutoScan.diagnose.isEmpty ? '' : '\n(${AutoScan.diagnose})'}')));
       return;
     }
     setState(() {

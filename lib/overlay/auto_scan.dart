@@ -74,7 +74,49 @@ class AutoScan {
   /// Zähler im Punkt (Sammlungs-Scan), null = keiner
   static final zahl = ValueNotifier<int?>(null);
 
+  /// Was beim letzten Scan passiert ist (für Fehlersuche) und das letzte Foto
+  static String diagnose = '';
+  static String? letztesFoto;
+  static int _maxHelden = 0;
+  static bool _schwarz = false;
+
   static bool _abbrechen = false;
+
+  static String _codeText(String c) => switch (c) {
+        'foto_1' => tx(' (Android-interner Fehler)', ' (internal Android error)'),
+        'foto_2' => tx(' (Dienst hat kein Foto-Recht – in den Bedienungshilfen aus- und einschalten)', ' (service lacks screenshot right – toggle it in accessibility)'),
+        'foto_3' => tx(' (zu schnell hintereinander)', ' (too fast)'),
+        'foto_6' => tx(' (geschütztes Fenster – System/App blockiert Fotos)', ' (secure window – screenshots blocked)'),
+        'android_alt' => tx(' (Android zu alt)', ' (Android too old)'),
+        _ => '',
+      };
+
+  /// Foto merken und prüfen, ob es (fast) schwarz ist – dann blockiert System oder Spiel die Fotos
+  static Future<void> _merken(Directory ordner, List<int> bytes, Screenshot shot) async {
+    final f = File('${ordner.path}/letztes.jpg');
+    await f.writeAsBytes(bytes, flush: true);
+    letztesFoto = f.path;
+    final px = shot.bild.rgba;
+    var summe = 0, n = 0;
+    for (var i = 0; i < px.length; i += 4 * 97) {
+      summe += px[i] + px[i + 1] + px[i + 2];
+      n++;
+    }
+    _schwarz = n > 0 && summe / (n * 3) < 8;
+  }
+
+  static Future<void> _diagnose(int fotos, String? zusatz) async {
+    final p = await SharedPreferences.getInstance();
+    await p.reload();
+    final code = p.getString('scan_fehler');
+    diagnose = [
+      tx('Fotos: $fotos', 'Photos: $fotos'),
+      tx('meiste Helden auf einem Foto: $_maxHelden', 'most heroes on one photo: $_maxHelden'),
+      if (_schwarz) tx('Foto ist schwarz – Bildschirmfotos werden blockiert', 'photo is black – screenshots are blocked'),
+      if (code != null) tx('Fehlercode: $code${_codeText(code)}', 'error code: $code${_codeText(code)}'),
+      if (zusatz != null) zusatz,
+    ].join(' · ');
+  }
   static void abbrechen() => _abbrechen = true;
 
   static Future<void> _schalter(bool an) async {
@@ -86,6 +128,10 @@ class AutoScan {
   /// Wartet, bis ein Gegnerteam (5 Helden) ruhig auf dem Bildschirm zu sehen ist
   static Future<ScanBild?> gegner({Duration max = const Duration(seconds: 75)}) async {
     _abbrechen = false;
+    _maxHelden = 0;
+    _schwarz = false;
+    letztesFoto = null;
+    diagnose = '';
     aktiv.value = true;
     status.value = tx('Öffne die Verteidigung des Gegners …', 'Open the enemy defense …');
     final ordner = Directory('${(await getTemporaryDirectory()).path}/scan');
@@ -131,9 +177,11 @@ class AutoScan {
         final bytes = await datei.readAsBytes();
         await kopie.writeAsBytes(bytes, flush: true);
         final shot = await screenshotLaden(bytes, pfad: kopie.path);
+        await _merken(ordner, bytes, shot);
         final erg = await erkennen(shot);
         final treffer = erg.treffer.where((t) => !trainer.contains(t.kandidaten.first.id)).toList()
           ..sort((a, b) => b.kandidaten.first.wert.compareTo(a.kandidaten.first.wert));
+        if (treffer.length > _maxHelden) _maxHelden = treffer.length;
         final beste = treffer.take(5).toList()
           ..sort((a, b) {
             final z = a.zelle.zeile.compareTo(b.zelle.zeile);
@@ -157,6 +205,7 @@ class AutoScan {
       return null;
     } finally {
       await _schalter(false);
+      await _diagnose(bilder, null);
       aktiv.value = false;
     }
   }
@@ -166,6 +215,10 @@ class AutoScan {
   /// Ende: Punkt antippen oder 8 Sekunden nichts Neues.
   static Future<List<ScanBild>> sammlung({Duration max = const Duration(minutes: 4)}) async {
     _abbrechen = false;
+    _maxHelden = 0;
+    _schwarz = false;
+    letztesFoto = null;
+    diagnose = '';
     aktiv.value = true;
     status.value = tx('Öffne deine Helden und scrolle langsam …', 'Open your heroes and scroll slowly …');
     zahl.value = 0;
@@ -215,8 +268,10 @@ class AutoScan {
         final kopie = File('${ordner.path}/sammlung_${out.length}.jpg');
         final bytes = await datei.readAsBytes();
         final shot = await screenshotLaden(bytes, pfad: kopie.path);
+        await _merken(ordner, bytes, shot);
         final erg = await erkennen(shot);
         final treffer = erg.treffer.where((t) => !trainer.contains(t.kandidaten.first.id)).toList();
+        if (treffer.length > _maxHelden) _maxHelden = treffer.length;
         final reihen = _reihen(treffer);
         final schluessel = reihen.map((r) => r.join(',')).join('|');
         if (treffer.isEmpty) {
@@ -247,6 +302,7 @@ class AutoScan {
       return out;
     } finally {
       await _schalter(false);
+      await _diagnose(bilder, tx('übernommene Bilder: ${out.length}', 'images taken: ${out.length}'));
       aktiv.value = false;
       zahl.value = null;
     }
