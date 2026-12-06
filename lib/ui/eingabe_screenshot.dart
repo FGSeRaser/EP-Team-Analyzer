@@ -257,8 +257,8 @@ class _EingabeScreenshotState extends State<EingabeScreenshot> {
             Padding(
               padding: const EdgeInsets.only(top: 4),
               child: Text(
-                  tx('Die Blase wird zum kleinen Punkt mit Zähler. Öffne im Spiel deine Helden, scrolle ein Stück, halte kurz an (bis die Zahl steigt), scrolle weiter. Fertig: Punkt antippen oder 8 Sekunden warten.',
-                      'The bubble turns into a small dot with a counter. Open your heroes in the game, scroll a bit, pause briefly (until the number goes up), keep scrolling. Done: tap the dot or wait 8 seconds.'),
+                  tx('Die Blase wird zum kleinen Punkt mit Zähler. Öffne im Spiel deine Helden, scrolle ein Stück, halte kurz an (bis die Zahl steigt), scrolle weiter. Fertig: Punkt antippen oder 15 Sekunden nicht scrollen.',
+                      'The bubble turns into a small dot with a counter. Open your heroes in the game, scroll a bit, pause briefly (until the number goes up), keep scrolling. Done: tap the dot or stop scrolling for 15 seconds.'),
                   style: Theme.of(context).textTheme.bodySmall),
             ),
           ],

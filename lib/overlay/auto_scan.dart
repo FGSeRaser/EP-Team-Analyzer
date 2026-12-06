@@ -212,7 +212,7 @@ class AutoScan {
 
   /// Sammlung einlesen: Der Spieler scrollt durch seine Helden und hält zwischendurch kurz an.
   /// Jedes ruhige Bild wird übernommen – Reihen, die schon auf dem vorigen Bild waren, nur einmal.
-  /// Ende: Punkt antippen oder 8 Sekunden nichts Neues.
+  /// Ende: Punkt antippen oder 15 Sekunden keine Bewegung/nichts Neues.
   static Future<List<ScanBild>> sammlung({Duration max = const Duration(minutes: 4)}) async {
     _abbrechen = false;
     _maxHelden = 0;
@@ -244,7 +244,7 @@ class AutoScan {
         await Future<void>.delayed(const Duration(milliseconds: 450));
         final jetzt = DateTime.now();
         if (jetzt.difference(start) > max) break;
-        if (out.isNotEmpty && jetzt.difference(letzteNeuheit) > const Duration(seconds: 8)) break;
+        if (out.isNotEmpty && jetzt.difference(letzteNeuheit) > const Duration(seconds: 15)) break;
         final prefs = await SharedPreferences.getInstance();
         await prefs.reload();
         if (prefs.getString('scan_fehler') == 'android_alt') {
@@ -280,6 +280,8 @@ class AutoScan {
         }
         // Nur ruhige Bilder: zwei Fotos hintereinander gleich
         if (schluessel != vorher) {
+          // Es tut sich etwas (es wird gescrollt) – Wartezeit neu starten
+          if (vorher != null) letzteNeuheit = DateTime.now();
           vorher = schluessel;
           status.value = tx('$anzahl Helden – kurz anhalten …', '$anzahl heroes – pause briefly …');
           continue;
