@@ -1,0 +1,274 @@
+// E&P Team-Analyzer – Krieg aus Spiel-Screenshots (Angriffsinfos) automatisch auswerten
+// Autor: FGSeRaser – https://github.com/FGSeRaser
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:image_picker/image_picker.dart';
+
+import '../daten/krieg_auswertung.dart';
+import '../daten/krieg_verlauf.dart';
+import '../daten/sprache.dart';
+import '../erkennung/krieg_screenshot.dart';
+import '../erkennung/screenshot.dart';
+
+String _datumHeute() {
+  final d = DateTime.now();
+  return '${d.day.toString().padLeft(2, '0')}.${d.month.toString().padLeft(2, '0')}.${d.year}';
+}
+
+/// Screenshots auswählen → Bericht → speichern (gibt eine KriegAuswertung zurück)
+class KriegScanSeite extends StatefulWidget {
+  const KriegScanSeite({super.key});
+
+  @override
+  State<KriegScanSeite> createState() => _KriegScanSeiteState();
+}
+
+class _KriegScanSeiteState extends State<KriegScanSeite> {
+  final _bericht = KriegBericht();
+  int _bilder = 0;
+  bool _laeuft = false;
+  String? _fortschritt;
+
+  Future<void> _waehlen() async {
+    final dateien = await ImagePicker().pickMultiImage();
+    if (dateien.isEmpty) return;
+    setState(() => _laeuft = true);
+    for (final (i, d) in dateien.indexed) {
+      setState(() => _fortschritt = tx('Lese Bild ${i + 1} von ${dateien.length} …', 'Reading image ${i + 1} of ${dateien.length} …'));
+      try {
+        final shot = await screenshotLaden(await d.readAsBytes(), pfad: d.path);
+        final seite = await kriegScreenshotLesen(shot);
+        _bericht.hinzufuegen(seite);
+        _bilder++;
+      } catch (e) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(tx('Bild ${i + 1} nicht lesbar: $e', 'Image ${i + 1} not readable: $e'))));
+        }
+      }
+    }
+    _bericht.aufloesen();
+    if (mounted) {
+      setState(() {
+        _laeuft = false;
+        _fortschritt = null;
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context);
+    return Scaffold(
+      appBar: AppBar(title: Text(tx('Krieg aus Screenshots', 'War from screenshots'))),
+      floatingActionButton: _bericht.leer
+          ? null
+          : FloatingActionButton.extended(
+              onPressed: () => Navigator.pop(context, _bericht.alsAuswertung(datum: _datumHeute())),
+              icon: const Icon(Icons.save),
+              label: Text(tx('Speichern', 'Save')),
+            ),
+      body: ListView(padding: const EdgeInsets.only(bottom: 96), children: [
+        Card(
+          margin: const EdgeInsets.all(12),
+          child: Padding(
+            padding: const EdgeInsets.all(14),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(tx('So geht’s', 'How it works'), style: t.textTheme.titleMedium),
+              const SizedBox(height: 6),
+              Text(tx(
+                  '1. Im Spiel nach dem Krieg auf das Schild-Symbol rechts → „Angriffsinfos“.\n'
+                  '2. Reiter ANGRIFFSVERLAUF: Screenshot, ein Stück scrollen, Screenshot … bis zum Ende. Überlappungen sind egal.\n'
+                  '3. Reiter TOP-ANGREIFER: genauso.\n'
+                  '4. Hier alle Screenshots in der Reihenfolge auswählen, in der du sie gemacht hast.',
+                  '1. After the war, tap the shield icon on the right → "Attack info".\n'
+                  '2. ATTACK HISTORY tab: screenshot, scroll a bit, screenshot … to the end. Overlaps don’t matter.\n'
+                  '3. TOP ATTACKERS tab: the same.\n'
+                  '4. Select all screenshots here in the order you took them.')),
+              const SizedBox(height: 10),
+              FilledButton.icon(
+                onPressed: _laeuft ? null : _waehlen,
+                icon: const Icon(Icons.photo_library),
+                label: Text(_bilder == 0 ? tx('Screenshots auswählen', 'Select screenshots') : tx('Weitere Screenshots', 'More screenshots')),
+              ),
+              if (_fortschritt != null) ...[
+                const SizedBox(height: 8),
+                const LinearProgressIndicator(),
+                Text(_fortschritt!, style: t.textTheme.bodySmall),
+              ],
+            ]),
+          ),
+        ),
+        if (_bilder > 0 && _bericht.leer)
+          Padding(
+            padding: const EdgeInsets.all(16),
+            child: Text(tx('Auf den Bildern wurde keine Angriffsliste gefunden. Sind es Screenshots der „Angriffsinfos“?',
+                'No attack list found in the images. Are these screenshots of the "Attack info"?')),
+          ),
+        if (!_bericht.leer) KriegBerichtAnsicht(bericht: _bericht, bilder: _bilder),
+      ]),
+    );
+  }
+}
+
+/// Ergebnis-Ansicht (auch in der gespeicherten Kriegsauswertung)
+class KriegBerichtAnsicht extends StatefulWidget {
+  final KriegBericht bericht;
+  final int? bilder;
+  const KriegBerichtAnsicht({super.key, required this.bericht, this.bilder});
+
+  @override
+  State<KriegBerichtAnsicht> createState() => _KriegBerichtAnsichtState();
+}
+
+class _KriegBerichtAnsichtState extends State<KriegBerichtAnsicht> {
+  bool _gegner = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context);
+    final b = widget.bericht;
+    final liste = b.statistik(wir: !_gegner);
+    final maxAngriffe = b.meisteAngriffe;
+    final pw = b.punkteWir, pg = b.punkteGegner;
+    final sieg = b.ergebnis == 'sieg' || (b.ergebnis == null && pw != null && pg != null && pw > pg);
+
+    // Höhepunkte
+    final wir = b.statistik(wir: true);
+    final besterSchlag = b.verlauf.where((a) => a.wir).fold<KriegAngriff?>(null, (x, a) => x == null || a.punkte > x.punkte ? a : x);
+    final vert = wir.where((s) => s.verteidigt >= 2).toList()..sort((x, y) => x.abgegebenSchnitt.compareTo(y.abgegebenSchnitt));
+    final fehlen = wir.where((s) => s.angriffe < maxAngriffe).toList();
+
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      Card(
+        margin: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+        child: Padding(
+          padding: const EdgeInsets.all(14),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Row(children: [
+              Expanded(
+                child: Text('${b.allianzWir ?? tx('Wir', 'Us')}  ${pw ?? '?'} : ${pg ?? '?'}  ${b.allianzGegner ?? tx('Gegner', 'Enemy')}',
+                    style: t.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold)),
+              ),
+              if (b.ergebnisText != null)
+                Chip(
+                  label: Text(b.ergebnisText!),
+                  backgroundColor: sieg ? Colors.green.withValues(alpha: 0.3) : Colors.red.withValues(alpha: 0.3),
+                ),
+            ]),
+            Text(
+              tx('${b.verlauf.length} Angriffe gelesen (${b.verlauf.where((a) => a.wir).length} von uns, ${b.verlauf.where((a) => !a.wir).length} vom Gegner)'
+                  '${widget.bilder == null ? '' : ' aus ${widget.bilder} Bildern'}',
+                  '${b.verlauf.length} attacks read (${b.verlauf.where((a) => a.wir).length} by us, ${b.verlauf.where((a) => !a.wir).length} by the enemy)'
+                  '${widget.bilder == null ? '' : ' from ${widget.bilder} images'}'),
+              style: t.textTheme.bodySmall,
+            ),
+            if (b.unsicher > 0)
+              Text(tx('⚠️ ${b.unsicher} Angriffe konnten keiner Seite sicher zugeordnet werden.', '⚠️ ${b.unsicher} attacks could not be assigned to a side.'),
+                  style: t.textTheme.bodySmall?.copyWith(color: t.colorScheme.error)),
+            const SizedBox(height: 8),
+            Wrap(spacing: 8, runSpacing: 6, children: [
+              if (wir.isNotEmpty) _Highlight('🏆', tx('MVP: ${wir.first.name} (${wir.first.gesamt})', 'MVP: ${wir.first.name} (${wir.first.gesamt})')),
+              if (besterSchlag != null)
+                _Highlight('💥', tx('Bester Treffer: ${besterSchlag.angreifer} ${besterSchlag.punkte} auf ${besterSchlag.verteidiger}',
+                    'Best hit: ${besterSchlag.angreifer} ${besterSchlag.punkte} on ${besterSchlag.verteidiger}')),
+              if (vert.isNotEmpty)
+                _Highlight('🛡️', tx('Beste Verteidigung: ${vert.first.name} (Ø ${vert.first.abgegebenSchnitt.toStringAsFixed(0)} abgegeben)',
+                    'Best defense: ${vert.first.name} (avg ${vert.first.abgegebenSchnitt.toStringAsFixed(0)} lost)')),
+              if (fehlen.isNotEmpty && b.verlauf.isNotEmpty)
+                _Highlight('⚠️', tx('Weniger als $maxAngriffe Angriffe: ${fehlen.map((s) => '${s.name} (${s.angriffe})').join(', ')}',
+                    'Fewer than $maxAngriffe attacks: ${fehlen.map((s) => '${s.name} (${s.angriffe})').join(', ')}')),
+            ]),
+            const SizedBox(height: 8),
+            OutlinedButton.icon(
+              onPressed: () async {
+                await Clipboard.setData(ClipboardData(text: b.zusammenfassung()));
+                if (context.mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(tx('Zusammenfassung kopiert – im Allianz-Chat einfügen.', 'Summary copied – paste it in the alliance chat.'))));
+                }
+              },
+              icon: const Icon(Icons.copy_all),
+              label: Text(tx('Zusammenfassung für den Chat kopieren', 'Copy summary for the chat')),
+            ),
+          ]),
+        ),
+      ),
+      Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 12),
+        child: SegmentedButton<bool>(
+          segments: [
+            ButtonSegment(value: false, label: Text(b.allianzWir ?? tx('Unsere Spieler', 'Our players'))),
+            ButtonSegment(value: true, label: Text(b.allianzGegner ?? tx('Gegner', 'Enemy'))),
+          ],
+          selected: {_gegner},
+          onSelectionChanged: (v) => setState(() => _gegner = v.first),
+        ),
+      ),
+      SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.all(8),
+        child: DataTable(
+          columnSpacing: 14,
+          headingRowHeight: 40,
+          dataRowMinHeight: 36,
+          dataRowMaxHeight: 44,
+          columns: [
+            DataColumn(label: Text(tx('Name', 'Name'))),
+            DataColumn(numeric: true, label: Text(tx('Punkte', 'Points'))),
+            DataColumn(numeric: true, label: Text(tx('Angr.', 'Att.'))),
+            DataColumn(numeric: true, label: Text('Ø')),
+            DataColumn(numeric: true, label: Text(tx('Bester', 'Best'))),
+            DataColumn(numeric: true, label: Text(tx('0 Pkt', '0 pts'))),
+            DataColumn(numeric: true, label: Text(tx('Angegriffen', 'Attacked'))),
+            DataColumn(numeric: true, label: Text(tx('Ø abgegeben', 'Avg lost'))),
+          ],
+          rows: [
+            for (final s in liste)
+              DataRow(cells: [
+                DataCell(Row(mainAxisSize: MainAxisSize.min, children: [
+                  Text(s.name),
+                  if (s.abweichung)
+                    Tooltip(
+                      message: tx('Top-Liste sagt ${s.topPunkte} – evtl. fehlt ein Screenshot vom Verlauf', 'Top list says ${s.topPunkte} – a history screenshot may be missing'),
+                      child: const Padding(padding: EdgeInsets.only(left: 4), child: Icon(Icons.warning_amber, size: 16, color: Colors.orange)),
+                    ),
+                ])),
+                DataCell(Text('${s.gesamt}', style: const TextStyle(fontWeight: FontWeight.bold))),
+                DataCell(Text(s.angriffe == 0 ? '–' : '${s.angriffe}',
+                    style: TextStyle(color: !_gegner && s.angriffe < maxAngriffe && s.angriffe > 0 ? Colors.orange : null))),
+                DataCell(Text(s.angriffe == 0 ? '–' : s.schnitt.toStringAsFixed(0))),
+                DataCell(Text(s.angriffe == 0 ? '–' : '${s.beste}')),
+                DataCell(Text(s.angriffe == 0 ? '–' : '${s.nullRunden}')),
+                DataCell(Text('${s.verteidigt}')),
+                DataCell(Text(s.verteidigt == 0 ? '–' : s.abgegebenSchnitt.toStringAsFixed(0))),
+              ]),
+          ],
+        ),
+      ),
+      Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        child: Text(
+            tx('Punkte/Angr./Ø/Bester/0 Pkt: eigene Angriffe. Angegriffen/Ø abgegeben: wie oft die Verteidigung angegriffen wurde und wie viele Punkte der Gegner im Schnitt geholt hat (weniger = besser). Ohne Verlauf kommen die Punkte aus der Top-Angreifer-Liste.',
+                'Points/Att./Avg/Best/0 pts: own attacks. Attacked/Avg lost: how often the defense was attacked and how many points the enemy got on average (lower = better). Without history, points come from the top attackers list.'),
+            style: t.textTheme.bodySmall),
+      ),
+    ]);
+  }
+}
+
+class _Highlight extends StatelessWidget {
+  final String symbol;
+  final String text;
+  const _Highlight(this.symbol, this.text);
+
+  @override
+  Widget build(BuildContext context) => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+        decoration: BoxDecoration(color: Theme.of(context).colorScheme.surfaceContainerHighest, borderRadius: BorderRadius.circular(12)),
+        child: Text('$symbol $text'),
+      );
+}
+
+/// Für andere Seiten: Auswertung starten und das Ergebnis zurückgeben
+Future<KriegAuswertung?> kriegAusScreenshots(BuildContext context) =>
+    Navigator.push<KriegAuswertung>(context, MaterialPageRoute(builder: (_) => const KriegScanSeite()));

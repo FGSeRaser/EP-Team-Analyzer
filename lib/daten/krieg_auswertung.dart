@@ -6,6 +6,7 @@
 // Die Spalten in Klammern sind berechnet (Kommazahlen) – wir lesen nur die ganzen Zahlen
 // und rechnen den Rest selbst nach. So stören Lesefehler in den Kommaspalten nicht.
 
+import 'krieg_verlauf.dart';
 import 'sprache.dart';
 
 class KriegSpieler {
@@ -36,7 +37,10 @@ class KriegAuswertung {
   final List<KriegSpieler> spieler;
   final KriegInfo info;
   int angriffe;
-  KriegAuswertung(this.spieler, this.info, {this.angriffe = 6});
+
+  /// Aus den Spiel-Screenshots (Angriffsverlauf/Top-Angreifer) – sonst null
+  KriegBericht? bericht;
+  KriegAuswertung(this.spieler, this.info, {this.angriffe = 6, this.bericht});
 
   Map<String, dynamic> toJson() => {
         if (info.datum != null) 'datum': info.datum,
@@ -45,6 +49,7 @@ class KriegAuswertung {
         if (info.staerkeGegner != null) 'staerke_gegner': info.staerkeGegner,
         if (info.staerkeWir != null) 'staerke_wir': info.staerkeWir,
         'spieler': [for (final s in spieler) s.toJson()],
+        if (bericht != null) 'bericht': bericht!.toJson(),
       };
 
   factory KriegAuswertung.ausJson(Map<String, dynamic> j) => KriegAuswertung(
@@ -55,6 +60,7 @@ class KriegAuswertung {
           ..staerkeGegner = (j['staerke_gegner'] as num?)?.toInt()
           ..staerkeWir = (j['staerke_wir'] as num?)?.toInt(),
         angriffe: (j['angriffe'] as num?)?.toInt() ?? 6,
+        bericht: j['bericht'] == null ? null : KriegBericht.ausJson(Map<String, dynamic>.from(j['bericht'] as Map)),
       );
 
   int get punkteWir => spieler.fold(0, (a, s) => a + s.punkte);

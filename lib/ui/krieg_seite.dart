@@ -11,6 +11,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../daten/krieg_auswertung.dart';
 import '../daten/sprache.dart';
 import '../erkennung/screenshot.dart';
+import 'krieg_scan_seite.dart';
 
 String _z(double x) => x.toStringAsFixed(1).replaceAll('.', Sprache.en ? '.' : ',');
 
@@ -97,7 +98,7 @@ class _KriegDetailSeiteState extends State<KriegDetailSeite> {
             tooltip: tx('Zusammenfassung kopieren', 'Copy summary'),
             icon: const Icon(Icons.copy_all),
             onPressed: () async {
-              await Clipboard.setData(ClipboardData(text: k.zusammenfassung(ich: widget.ich)));
+              await Clipboard.setData(ClipboardData(text: k.bericht?.zusammenfassung() ?? k.zusammenfassung(ich: widget.ich)));
               if (context.mounted) {
                 ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(tx('Zusammenfassung kopiert – im Chat einfügen.', 'Summary copied – paste it in the chat.'))));
               }
@@ -111,6 +112,7 @@ class _KriegDetailSeiteState extends State<KriegDetailSeite> {
                 final neu = await Navigator.push<KriegAuswertung>(
                     context, MaterialPageRoute(builder: (_) => KriegEditorSeite(start: k, namen: widget.namen)));
                 if (neu == null) return;
+                neu.bericht ??= k.bericht;
                 await widget.speichern!(neu);
                 setState(() => k = neu);
               },
@@ -138,6 +140,11 @@ class _KriegDetailSeiteState extends State<KriegDetailSeite> {
         ],
       ),
       body: ListView(padding: const EdgeInsets.only(bottom: 24), children: [
+        if (k.bericht != null) ...[
+          const SizedBox(height: 12),
+          KriegBerichtAnsicht(bericht: k.bericht!),
+          const Divider(height: 32),
+        ],
         Card(
           margin: const EdgeInsets.all(12),
           child: Padding(
@@ -535,6 +542,23 @@ class _KriegLokalSeiteState extends State<KriegLokalSeite> {
                 padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
                 child: Text(tx('Kriegstabellen deiner Allianz auswerten – gespeichert auf diesem Gerät. „Zusammenfassung kopieren“ (oben in einer Auswertung) zum Teilen im Allianz-Chat.',
                     'Evaluate your alliance war tables – saved on this device. Use "Copy summary" (top of a report) to share it in your alliance chat.')),
+              ),
+              Card(
+                margin: const EdgeInsets.fromLTRB(12, 4, 12, 8),
+                color: Theme.of(context).colorScheme.primaryContainer,
+                child: ListTile(
+                  leading: const Icon(Icons.document_scanner_outlined),
+                  title: Text(tx('Aus Spiel-Screenshots auswerten', 'Evaluate from game screenshots')),
+                  subtitle: Text(tx('Angriffsverlauf + Top-Angreifer abfotografieren – Namen und Punkte werden automatisch erkannt.',
+                      'Screenshot attack history + top attackers – names and points are recognized automatically.')),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () async {
+                    final k = await kriegAusScreenshots(context);
+                    if (k == null) return;
+                    setState(() => _l!.insert(0, k));
+                    await _sichern();
+                  },
+                ),
               ),
               for (final (i, k) in l.indexed)
                 Card(
