@@ -30,7 +30,38 @@ class ScanBild {
   final ErkennungsErgebnis erg;
   final List<Treffer> beste;
   final List<TextZeile> texte;
-  const ScanBild(this.shot, this.erg, this.beste, this.texte);
+
+  /// Nur diese Reihen übernehmen (die anderen waren schon auf dem vorigen Bild)
+  final Set<int>? nurZeilen;
+  const ScanBild(this.shot, this.erg, this.beste, this.texte, {this.nurZeilen});
+}
+
+/// Reihen eines Bildes als Liste von Helden-IDs (von oben nach unten, links nach rechts)
+List<List<String>> _reihen(List<Treffer> t) {
+  final m = <int, List<Treffer>>{};
+  for (final x in t) {
+    m.putIfAbsent(x.zelle.zeile, () => []).add(x);
+  }
+  final keys = m.keys.toList()..sort();
+  return [
+    for (final k in keys) (m[k]!..sort((a, b) => a.zelle.spalte.compareTo(b.zelle.spalte))).map((x) => x.kandidaten.first.id).toList(),
+  ];
+}
+
+/// Wie viele Reihen am Anfang von [neu] waren schon am Ende von [alt] zu sehen?
+int ueberlappung(List<List<String>> alt, List<List<String>> neu) {
+  bool gleich(List<String> a, List<String> b) => a.length == b.length && List.generate(a.length, (i) => a[i] == b[i]).every((x) => x);
+  for (var k = alt.length < neu.length ? alt.length : neu.length; k >= 1; k--) {
+    var passt = true;
+    for (var i = 0; i < k; i++) {
+      if (!gleich(alt[alt.length - k + i], neu[i])) {
+        passt = false;
+        break;
+      }
+    }
+    if (passt) return k;
+  }
+  return 0;
 }
 
 class AutoScan {
@@ -39,6 +70,9 @@ class AutoScan {
 
   /// Läuft gerade ein Scan?
   static final aktiv = ValueNotifier<bool>(false);
+
+  /// Zähler im Punkt (Sammlungs-Scan), null = keiner
+  static final zahl = ValueNotifier<int?>(null);
 
   static bool _abbrechen = false;
   static void abbrechen() => _abbrechen = true;
@@ -124,6 +158,97 @@ class AutoScan {
     } finally {
       await _schalter(false);
       aktiv.value = false;
+    }
+  }
+
+  /// Sammlung einlesen: Der Spieler scrollt durch seine Helden und hält zwischendurch kurz an.
+  /// Jedes ruhige Bild wird übernommen – Reihen, die schon auf dem vorigen Bild waren, nur einmal.
+  /// Ende: Punkt antippen oder 8 Sekunden nichts Neues.
+  static Future<List<ScanBild>> sammlung({Duration max = const Duration(minutes: 4)}) async {
+    _abbrechen = false;
+    aktiv.value = true;
+    status.value = tx('Öffne deine Helden und scrolle langsam …', 'Open your heroes and scroll slowly …');
+    zahl.value = 0;
+    final ordner = Directory('${(await getTemporaryDirectory()).path}/scan');
+    final datei = File('${ordner.path}/bild.jpg');
+    try {
+      if (await datei.exists()) await datei.delete();
+    } catch (_) {}
+    await _schalter(true);
+    final ref = await ReferenzDaten.laden();
+    final trainer = ref.trainer.toSet();
+    final start = DateTime.now();
+    var letzteNeuheit = DateTime.now();
+    DateTime? letztesBild;
+    var bilder = 0;
+    String? vorher;
+    String? zuletztUebernommen;
+    List<List<String>> letzteReihen = const [];
+    final out = <ScanBild>[];
+    var anzahl = 0;
+    try {
+      while (!_abbrechen) {
+        await Future<void>.delayed(const Duration(milliseconds: 450));
+        final jetzt = DateTime.now();
+        if (jetzt.difference(start) > max) break;
+        if (out.isNotEmpty && jetzt.difference(letzteNeuheit) > const Duration(seconds: 8)) break;
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.reload();
+        if (prefs.getString('scan_fehler') == 'android_alt') {
+          throw ScanFehler(tx('Automatisch erkennen geht erst ab Android 11.', 'Auto-detect needs Android 11 or newer.'));
+        }
+        if (!await datei.exists()) {
+          if (jetzt.difference(start) > const Duration(seconds: 6)) {
+            throw ScanFehler(tx('Der Spiel-Wächter macht keine Bildschirmfotos. Bitte unter Einstellungen → Bedienungshilfen → E&P Analyzer aus- und wieder einschalten.',
+                'The game watcher takes no screenshots. Please turn E&P Analyzer off and on again under Settings → Accessibility.'));
+          }
+          continue;
+        }
+        // Der Spiel-Wächter läuft höchstens 90 s am Stück – rechtzeitig verlängern
+        if (bilder % 20 == 0) {
+          await (await SharedPreferences.getInstance()).setInt('scan_puls', DateTime.now().millisecondsSinceEpoch);
+        }
+        final geaendert = await datei.lastModified();
+        if (letztesBild != null && !geaendert.isAfter(letztesBild)) continue;
+        letztesBild = geaendert;
+        bilder++;
+        final kopie = File('${ordner.path}/sammlung_${out.length}.jpg');
+        final bytes = await datei.readAsBytes();
+        final shot = await screenshotLaden(bytes, pfad: kopie.path);
+        final erg = await erkennen(shot);
+        final treffer = erg.treffer.where((t) => !trainer.contains(t.kandidaten.first.id)).toList();
+        final reihen = _reihen(treffer);
+        final schluessel = reihen.map((r) => r.join(',')).join('|');
+        if (treffer.isEmpty) {
+          vorher = null;
+          continue;
+        }
+        // Nur ruhige Bilder: zwei Fotos hintereinander gleich
+        if (schluessel != vorher) {
+          vorher = schluessel;
+          status.value = tx('$anzahl Helden – kurz anhalten …', '$anzahl heroes – pause briefly …');
+          continue;
+        }
+        if (schluessel == zuletztUebernommen) continue;
+        zuletztUebernommen = schluessel;
+        final ueber = ueberlappung(letzteReihen, reihen);
+        if (ueber >= reihen.length) continue;
+        final zeilen = treffer.map((t) => t.zelle.zeile).toSet().toList()..sort();
+        final neueZeilen = zeilen.skip(ueber).toSet();
+        await kopie.writeAsBytes(bytes, flush: true);
+        final texte = await textLesen(shot);
+        out.add(ScanBild(shot, erg, treffer, texte, nurZeilen: neueZeilen));
+        anzahl += treffer.where((t) => neueZeilen.contains(t.zelle.zeile)).length;
+        letzteReihen = reihen;
+        letzteNeuheit = DateTime.now();
+        zahl.value = anzahl;
+        status.value = tx('$anzahl Helden', '$anzahl heroes');
+      }
+      return out;
+    } finally {
+      await _schalter(false);
+      aktiv.value = false;
+      zahl.value = null;
     }
   }
 }

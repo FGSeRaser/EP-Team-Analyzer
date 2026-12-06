@@ -10,6 +10,8 @@ import '../daten/namen_suche.dart';
 import '../erkennung/erkennung.dart';
 import '../erkennung/kartentext.dart';
 import '../erkennung/screenshot.dart';
+import '../overlay/auto_scan.dart';
+import '../overlay/overlay_steuerung.dart';
 import 'bestaetigung.dart';
 
 class _Aufnahme {
@@ -18,6 +20,9 @@ class _Aufnahme {
   List<TextZeile> texte = const [];
   bool laeuft = false;
   String? fehler;
+
+  /// Beim automatischen Scan: nur diese Reihen zählen (der Rest war schon auf dem vorigen Bild)
+  Set<int>? nurZeilen;
   _Aufnahme(this.shot);
 }
 
@@ -55,6 +60,38 @@ class _EingabeScreenshotState extends State<EingabeScreenshot> {
     if (mounted) setState(() => _laedt = false);
   }
 
+  /// In der Blase: Blase wird klein, der Spieler scrollt durch seine Helden, die App liest mit
+  Future<void> _autoSammlung() async {
+    final messenger = ScaffoldMessenger.of(context);
+    await OverlaySteuerung.klein?.call();
+    List<ScanBild> bilder = const [];
+    String? fehler;
+    try {
+      bilder = await AutoScan.sammlung();
+    } on ScanFehler catch (e) {
+      fehler = e.text;
+    } catch (e) {
+      fehler = '$e';
+    }
+    await OverlaySteuerung.aufklappen?.call();
+    if (!mounted) return;
+    if (bilder.isEmpty) {
+      messenger.showSnackBar(SnackBar(
+          content: Text(fehler ?? tx('Keine Helden erkannt. Öffne im Spiel deine Helden-Liste und scrolle langsam mit kurzen Pausen.',
+              'No heroes recognized. Open your hero list in the game and scroll slowly with short pauses.'))));
+      return;
+    }
+    setState(() {
+      for (final b in bilder) {
+        _aufnahmen.add(_Aufnahme(b.shot)
+          ..ergebnis = b.erg
+          ..texte = b.texte
+          ..nurZeilen = b.nurZeilen);
+      }
+    });
+    await _pruefen();
+  }
+
   Future<void> _erkennen(_Aufnahme a, {Raster? raster}) async {
     setState(() {
       a.laeuft = true;
@@ -88,6 +125,7 @@ class _EingabeScreenshotState extends State<EingabeScreenshot> {
         for (final t in a.ergebnis?.treffer ?? const <Treffer>[]) {
           // Trainer-Helden (zum Füttern) und unbekannte IDs überspringen
           if (trainer.contains(t.kandidaten.first.id)) continue;
+          if (a.nurZeilen != null && !a.nurZeilen!.contains(t.zelle.zeile)) continue;
           final kand = <Held>[];
           final werte = <double>[];
           for (final k in t.kandidaten) {
@@ -204,6 +242,21 @@ class _EingabeScreenshotState extends State<EingabeScreenshot> {
             icon: const Icon(Icons.photo_library),
             label: Text(_aufnahmen.isEmpty ? tx('Screenshots auswählen', 'Select screenshots') : tx('Weitere Screenshots', 'More screenshots')),
           ),
+          if (imOverlay) ...[
+            const SizedBox(height: 8),
+            FilledButton.tonalIcon(
+              onPressed: beschaeftigt ? null : _autoSammlung,
+              icon: const Icon(Icons.radar),
+              label: Text(tx('Im Spiel mitlesen (scrollen)', 'Read along in game (scroll)')),
+            ),
+            Padding(
+              padding: const EdgeInsets.only(top: 4),
+              child: Text(
+                  tx('Die Blase wird zum kleinen Punkt mit Zähler. Öffne im Spiel deine Helden, scrolle ein Stück, halte kurz an (bis die Zahl steigt), scrolle weiter. Fertig: Punkt antippen oder 8 Sekunden warten.',
+                      'The bubble turns into a small dot with a counter. Open your heroes in the game, scroll a bit, pause briefly (until the number goes up), keep scrolling. Done: tap the dot or wait 8 seconds.'),
+                  style: Theme.of(context).textTheme.bodySmall),
+            ),
+          ],
           if (beschaeftigt)
             Padding(
               padding: EdgeInsets.all(16),

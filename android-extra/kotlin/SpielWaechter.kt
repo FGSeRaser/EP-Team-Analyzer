@@ -48,7 +48,13 @@ class SpielWaechter : AccessibilityService(), SharedPreferences.OnSharedPreferen
     }
 
     override fun onSharedPreferenceChanged(p: SharedPreferences?, key: String?) {
-        if (key != SCAN_KEY || p == null) return
+        if (p == null) return
+        // Lebenszeichen der App: längere Scans (Sammlung) verlängern
+        if (key == "flutter.scan_puls" && laeuft) {
+            scanBis = System.currentTimeMillis() + MAX_DAUER_MS
+            return
+        }
+        if (key != SCAN_KEY) return
         if (p.getBoolean(SCAN_KEY, false)) scanStarten() else laeuft = false
     }
 

@@ -160,7 +160,12 @@ class _OverlayHuelleState extends State<OverlayHuelle> {
                 decoration: const BoxDecoration(shape: BoxShape.circle, color: Color(0xCC16224E)),
               ),
               const SizedBox(width: 40, height: 40, child: CircularProgressIndicator(strokeWidth: 3, color: Color(0xFFFFB300))),
-              const Icon(Icons.radar, size: 20, color: Colors.white),
+              ValueListenableBuilder<int?>(
+                valueListenable: AutoScan.zahl,
+                builder: (context, n, _) => n == null
+                    ? const Icon(Icons.radar, size: 20, color: Colors.white)
+                    : Text('$n', style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.bold, decoration: TextDecoration.none)),
+              ),
             ]),
           ),
         ),
