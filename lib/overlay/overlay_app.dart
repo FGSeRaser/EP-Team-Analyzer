@@ -10,6 +10,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../daten/sammlung.dart';
 import '../daten/sprache.dart';
 import '../main.dart' show AnalyzerApp;
+import 'auto_scan.dart';
 import 'overlay_steuerung.dart';
 
 class OverlayHuelle extends StatefulWidget {
@@ -29,6 +30,23 @@ class _OverlayHuelleState extends State<OverlayHuelle> {
   void initState() {
     super.initState();
     Sprache.instanz.laden();
+    OverlaySteuerung.klein = _kleinFuerScan;
+    OverlaySteuerung.aufklappen = _aufklappen;
+  }
+
+  /// Während des Scans: App zu, kleiner Punkt an der Blasen-Position (frei verschiebbar)
+  Future<void> _kleinFuerScan() async {
+    FocusManager.instance.primaryFocus?.unfocus();
+    setState(() => _offen = false);
+    await FlutterOverlayWindow.updateFlag(OverlayFlag.defaultFlag);
+    final pos = _blasenPos;
+    await FlutterOverlayWindow.updateOverlay(
+      x: pos?.x.round() ?? 0,
+      y: pos?.y.round() ?? 160,
+      width: 48,
+      height: 48,
+      enableDrag: true,
+    );
   }
 
   Future<void> _aufklappen() async {
@@ -100,28 +118,51 @@ class _OverlayHuelleState extends State<OverlayHuelle> {
             child: AnalyzerApp(sammlung: _sammlung, kopf: _kopf),
           ),
         if (!_offen)
-          Center(
-            child: GestureDetector(
-              onTap: _aufklappen,
-              child: Container(
-                  width: 56,
-                  height: 56,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: const Color(0xEE16224E),
-                    border: Border.all(color: const Color(0xFFFFB300), width: 2),
-                    boxShadow: const [BoxShadow(color: Colors.black54, blurRadius: 6)],
-                  ),
-                  child: ClipOval(
-                    child: Padding(
-                      padding: const EdgeInsets.all(6),
-                      child: Image.asset('assets/icon/icon.png', fit: BoxFit.contain),
-                    ),
-                  ),
-                ),
-            ),
+          ValueListenableBuilder<bool>(
+            valueListenable: AutoScan.aktiv,
+            builder: (context, scan, _) => scan ? _scanPunkt() : _blase(),
           ),
       ]),
     );
   }
+
+  Widget _blase() => Center(
+        child: GestureDetector(
+          onTap: _aufklappen,
+          child: Container(
+            width: 56,
+            height: 56,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: const Color(0xEE16224E),
+              border: Border.all(color: const Color(0xFFFFB300), width: 2),
+              boxShadow: const [BoxShadow(color: Colors.black54, blurRadius: 6)],
+            ),
+            child: ClipOval(
+              child: Padding(
+                padding: const EdgeInsets.all(6),
+                child: Image.asset('assets/icon/icon.png', fit: BoxFit.contain),
+              ),
+            ),
+          ),
+        ),
+      );
+
+  /// Kleiner Punkt während des Scans: dreht sich, Antippen bricht ab
+  Widget _scanPunkt() => Center(
+        child: GestureDetector(
+          onTap: AutoScan.abbrechen,
+          child: SizedBox(
+            width: 44,
+            height: 44,
+            child: Stack(alignment: Alignment.center, children: [
+              Container(
+                decoration: const BoxDecoration(shape: BoxShape.circle, color: Color(0xCC16224E)),
+              ),
+              const SizedBox(width: 40, height: 40, child: CircularProgressIndicator(strokeWidth: 3, color: Color(0xFFFFB300))),
+              const Icon(Icons.radar, size: 20, color: Colors.white),
+            ]),
+          ),
+        ),
+      );
 }

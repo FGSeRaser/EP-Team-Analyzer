@@ -12,7 +12,10 @@ import '../daten/werte.dart';
 import '../daten/sprache.dart';
 import '../daten/team_builder.dart';
 import '../erkennung/kartentext.dart';
+import '../erkennung/erkennung.dart';
 import '../erkennung/screenshot.dart';
+import '../overlay/auto_scan.dart';
+import '../overlay/overlay_steuerung.dart';
 import 'gegner_held_sheet.dart';
 import 'held_detail.dart';
 import 'helden_liste.dart';
@@ -105,39 +108,69 @@ class _GegnerSeiteState extends State<GegnerSeite> {
           final z = a.zelle.zeile.compareTo(b.zelle.zeile);
           return z != 0 ? z : a.zelle.spalte.compareTo(b.zelle.spalte);
         });
-      setState(() {
-        for (var i = 0; i < 5; i++) {
-          _gegner[i] = null;
-          _stand.remove(i);
-        }
-        for (var i = 0; i < beste.length; i++) {
-          final t = beste[i];
-          final g = widget.db.nachId[t.kandidaten.first.id];
-          _gegner[i] = g;
-          final k = kartenTextLesen(t.zelle, erg.raster, texte);
-          if (g != null && (k.staerke != null || k.level != null)) {
-            final st = GegnerStand.standard(g)..staerke = k.staerke;
-            if (k.level != null) {
-              final lv = standAusLevel(g.sterne, k.level!);
-              st
-                ..stufe = lv.stufe
-                ..level = lv.level
-                ..lb = lv.lb;
-            }
-            if (k.talent != null) st.talent = k.talent!;
-            _stand[i] = st;
-          }
-        }
-        _meldung = beste.length < 5
-            ? tx('Nur ${beste.length} Helden erkannt – fehlende bitte antippen und wählen.',
-                'Only ${beste.length} heroes recognized – tap the empty slots to pick them.')
-            : tx('Erkannt – bitte kurz prüfen. Antippen zum Ändern.', 'Recognized – please check. Tap to change.');
-        _ergebnis = null;
-      });
+      _uebernehmen(beste, erg, texte);
     } catch (e) {
       setState(() => _meldung = tx('Screenshot konnte nicht gelesen werden: $e', 'Could not read screenshot: $e'));
     }
     if (mounted) setState(() => _laeuft = false);
+  }
+
+  /// Erkannte Gegner (von links nach rechts) samt Stärke/Level aus dem Kartentext übernehmen
+  void _uebernehmen(List<Treffer> beste, ErkennungsErgebnis erg, List<TextZeile> texte) {
+    setState(() {
+      for (var i = 0; i < 5; i++) {
+        _gegner[i] = null;
+        _stand.remove(i);
+      }
+      for (var i = 0; i < beste.length; i++) {
+        final t = beste[i];
+        final g = widget.db.nachId[t.kandidaten.first.id];
+        _gegner[i] = g;
+        final k = kartenTextLesen(t.zelle, erg.raster, texte);
+        if (g != null && (k.staerke != null || k.level != null)) {
+          final st = GegnerStand.standard(g)..staerke = k.staerke;
+          if (k.level != null) {
+            final lv = standAusLevel(g.sterne, k.level!);
+            st
+              ..stufe = lv.stufe
+              ..level = lv.level
+              ..lb = lv.lb;
+          }
+          if (k.talent != null) st.talent = k.talent!;
+          _stand[i] = st;
+        }
+      }
+      _meldung = beste.length < 5
+          ? tx('Nur ${beste.length} Helden erkannt – fehlende bitte antippen und wählen.',
+              'Only ${beste.length} heroes recognized – tap the empty slots to pick them.')
+          : tx('Erkannt – bitte kurz prüfen. Antippen zum Ändern.', 'Recognized – please check. Tap to change.');
+      _ergebnis = null;
+    });
+  }
+
+  /// In der Blase: klein machen, im Spiel die Gegner-Verteidigung öffnen lassen, automatisch erkennen
+  Future<void> _autoErkennen() async {
+    setState(() => _meldung = null);
+    await OverlaySteuerung.klein?.call();
+    ScanBild? bild;
+    String? fehler;
+    try {
+      bild = await AutoScan.gegner();
+    } on ScanFehler catch (e) {
+      fehler = e.text;
+    } catch (e) {
+      fehler = tx('Erkennung fehlgeschlagen: $e', 'Recognition failed: $e');
+    }
+    await OverlaySteuerung.aufklappen?.call();
+    if (!mounted) return;
+    if (bild == null) {
+      setState(() => _meldung = fehler ??
+          tx('Kein Gegnerteam erkannt (abgebrochen oder Zeit abgelaufen). Öffne im Spiel die Verteidigung des Gegners und versuch es nochmal.',
+              'No enemy team recognized (cancelled or timed out). Open the enemy defense in the game and try again.'));
+      return;
+    }
+    _uebernehmen(bild.beste, bild.erg, bild.texte);
+    if (_gegner.every((g) => g != null)) await _berechnen();
   }
 
   /// Eigene Helden, getrennt in brauchbar und zu schwach
@@ -257,6 +290,23 @@ class _GegnerSeiteState extends State<GegnerSeite> {
               label: Text(tx('Screenshot vom Gegnerteam', 'Enemy team screenshot')),
             ),
           ),
+          if (imOverlay)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+              child: FilledButton.tonalIcon(
+                onPressed: _laeuft ? null : _autoErkennen,
+                icon: const Icon(Icons.radar),
+                label: Text(tx('Automatisch erkennen (im Spiel)', 'Auto-detect (in game)')),
+              ),
+            ),
+          if (imOverlay)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
+              child: Text(
+                  tx('Die Blase wird klein. Öffne im Spiel die Verteidigung des Gegners und warte kurz – die Blase geht mit den Gegnern und deinen Konter-Teams wieder auf. Punkt antippen = abbrechen.',
+                      'The bubble shrinks. Open the enemy defense in the game and wait a moment – the bubble reopens with the enemies and your counter teams. Tap the dot = cancel.'),
+                  style: t.textTheme.bodySmall),
+            ),
           if (_meldung != null)
             Padding(padding: const EdgeInsets.fromLTRB(16, 8, 16, 0), child: Text(_meldung!, style: t.textTheme.bodySmall)),
           Padding(

@@ -23,6 +23,9 @@ const blasenGroesse = 64;
 bool imOverlay = false;
 
 class OverlaySteuerung {
+  /// Von der Blase gesetzt: klein in die Ecke (für den Scan) bzw. wieder aufklappen
+  static Future<void> Function()? klein;
+  static Future<void> Function()? aufklappen;
   static Future<bool> erlaubt() => FlutterOverlayWindow.isPermissionGranted();
 
   static Future<bool> erlauben() async => (await FlutterOverlayWindow.requestPermission()) ?? false;

@@ -103,7 +103,7 @@ _werte.mkdir(parents=True, exist_ok=True)
 (_werte / "spiel_waechter.xml").write_text("""<?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="ep_widget_info">Nächster 5★-Held, Events und Geschenkcodes aus dem E&amp;P Analyzer</string>
-    <string name="spiel_waechter_info">Blendet die E&amp;P-Analyzer-Blase ein, sobald du Empires &amp; Puzzles öffnest. Der Dienst sieht nur, ob Empires &amp; Puzzles gerade geöffnet ist – er liest keine Inhalte und tippt nichts an.</string>
+    <string name="spiel_waechter_info">Blendet die E&amp;P-Analyzer-Blase ein, sobald du Empires &amp; Puzzles öffnest. Der Dienst sieht, ob Empires &amp; Puzzles gerade geöffnet ist. Nur wenn du in der Blase „Automatisch erkennen“ startest, macht er Bildschirmfotos, damit die App Helden erkennt – alles bleibt auf dem Handy. Er tippt nie etwas an.</string>
 </resources>
 """, encoding="utf-8")
 print("Spiel-Wächter (Blase mit Empires starten) eingebaut.")
