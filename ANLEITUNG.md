@@ -148,7 +148,10 @@ Der Builder achtet auf **echte Leben, Verteidigung und Angriff**: alte oder kaum
 
 **Gegner-Analyse** – „Mit welchen Helden schlage ich dieses Team?“
 1. **„Screenshot vom Gegnerteam“** – oder die 5 Plätze antippen und Helden wählen (Mitte = Tank)
-2. **„Beste Teams gegen diesen Gegner“** → deine besten Teams mit **geschätzter Gewinnchance** und Begründung
+2. Darunter erscheint sofort der **Bauplan „So baust du dagegen“**: welche Farbe(n), welche Werkzeuge du brauchst (z. B. Reinigen gegen Mana-Verlangsamung, Bannen gegen Spott/Ausweichen, Heilung blockieren gegen Heiler) – mit deinen passenden Helden oder einem roten ✗, wenn dir etwas fehlt – und in welcher Reihenfolge du die Gegner ausschaltest
+3. **„Beste Teams gegen diesen Gegner“** → deine besten Teams mit **geschätzter Gewinnchance** und Begründung, dazu eine **Farb-Stapel-Variante**. Mit „Nur gut ausgebaute Helden“ (Standard) lässt die App Helden weg, die zu schwach sind und schnell umfallen würden
+
+**Event-Helfer** – Events aus dem offiziellen Kalender sehen und die Regeln einstellen (Sterne, Farben, Regenbogen/eine Farbe, keine Heilung, Gegnerfarbe) → beste Teams aus deinen Helden, die die Regeln erfüllen
 
 > Die Prozentzahl ist eine **Schätzung** (Stärke, Farben, Konter, Heilung) – kein Kampfsimulator. Steinglück und die Truppen/Embleme des Gegners kennt die App nicht.
 

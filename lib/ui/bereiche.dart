@@ -12,6 +12,7 @@ import 'meine_teams_seite.dart';
 import 'pull_seite.dart';
 import 'chat_tool_seite.dart';
 import 'gegner_seite.dart';
+import 'event_helfer_seite.dart';
 import 'held_analyse_seite.dart';
 import 'team_builder_seite.dart';
 import 'team_check.dart';
@@ -124,9 +125,16 @@ class TeamsBereich extends StatelessWidget {
         _Eintrag(
           Icons.psychology,
           tx('Gegner-Analyse', 'Enemy analysis'),
-          tx('Gegnerteam per Screenshot oder Auswahl – welche deiner Helden mit welcher Chance?',
-              'Enemy team by screenshot or selection – which of your heroes, with what chance?'),
+          tx('Gegnerteam per Screenshot – Bauplan (Farben, nötige Konter, Ziele) und deine besten Konter-Teams.',
+              'Enemy team by screenshot – build plan (colors, needed counters, targets) and your best counter teams.'),
           () => GegnerSeite(db: db),
+        ),
+        _Eintrag(
+          Icons.emoji_events,
+          tx('Event-Helfer', 'Event helper'),
+          tx('Laufende Events sehen und Teams nach den Event-Regeln bauen: nur bis 3★/4★, eine Farbe, Regenbogen, ohne Heilung.',
+              'See running events and build teams by the event rules: up to 3★/4★, one color, rainbow, no healing.'),
+          () => EventHelferSeite(db: db),
         ),
         _Eintrag(
           Icons.groups,

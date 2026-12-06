@@ -9,6 +9,7 @@ import 'dart:math' as math;
 
 import 'analyse.dart';
 import 'datenbank.dart';
+import 'konter.dart';
 import 'sprache.dart';
 import 'titan.dart';
 import 'truppen.dart';
@@ -107,7 +108,15 @@ class TeamBuilder {
       this.truppenInventar = const [],
       this.zufall,
       this.schonGezeigt = const [],
-      this.titan});
+      this.titan,
+      this.konter,
+      this.gegnerFarbe});
+
+  /// Event-Helfer: Gegner sind überwiegend in dieser Farbe → Farbvorteil zählt
+  final String? gegnerFarbe;
+
+  /// Bauplan gegen ein bestimmtes Gegnerteam (Modus.gegner)
+  final KonterPlan? konter;
 
   /// Titan mit Besonderheiten (für den Titan-Modus)
   final TitanInfo? titan;
@@ -362,6 +371,12 @@ class TeamBuilder {
       final vorteil = t.map((h) => farbVorteil(h.element, titanFarbe)).reduce((x, y) => x + y) / t.length;
       extra += 0.35 * vorteil;
       extra += _titanExtra(t).wert;
+    }
+    final gf = gegnerFarbe;
+    if (gf != null && m != Modus.titan) {
+      // Doppelter Schaden gegen die Gegner, halber Schaden mit der falschen Farbe
+      final vorteil = t.map((h) => farbVorteil(h.element, gf)).reduce((x, y) => x + y) / t.length;
+      extra += 0.25 * vorteil;
     }
     extra += harmonie(t, m).wert;
     extra += zusammenspiel(t, m).wert;
@@ -635,9 +650,11 @@ class TeamBuilder {
         return l.isEmpty ? rollenName(hauptRolle(g)) : l.take(3).join(', ');
       }
 
-      final ziele = [...gegner]..sort((x, y) => gefahr(y).compareTo(gefahr(x)));
-      plan.add(tx('Zuerst ausschalten: ${ziele.take(2).map((g) => '${g.nameL} (${grund(g)})').join(', dann ')}.',
-          'Take out first: ${ziele.take(2).map((g) => '${g.nameL} (${grund(g)})').join(', then ')}.'));
+      final kz = konter?.ziele;
+      final ziele = kz != null ? [for (final z in kz) z.held] : ([...gegner]..sort((x, y) => gefahr(y).compareTo(gefahr(x))));
+      String warum(Held g) => kz?.firstWhere((z) => identical(z.held, g)).grund ?? grund(g);
+      plan.add(tx('Zuerst ausschalten: ${ziele.take(2).map((g) => '${g.nameL} (${warum(g)})').join(', dann ')}.',
+          'Take out first: ${ziele.take(2).map((g) => '${g.nameL} (${warum(g)})').join(', then ')}.'));
       final tank = gegner.length >= 3 ? gegner[2] : gegner.first;
       final gegenTank = t.where((h) => farbVorteil(h.element, tank.element) == 1).length;
       if (gegenTank >= 3) {
@@ -793,16 +810,25 @@ class TeamBuilder {
     if (verhaeltnis > 1.05) gruende?.add(tx('Stärker als der Gegner (${(verhaeltnis * 100 - 100).round()} %)', 'Stronger than the enemy (${(verhaeltnis * 100 - 100).round()}%)'));
     if (verhaeltnis < 0.95) probleme?.add(tx('Schwächer als der Gegner (${(100 - verhaeltnis * 100).round()} %)', 'Weaker than the enemy (${(100 - verhaeltnis * 100).round()}%)'));
 
-    // 2) Farben – vor allem gegen den Tank (Mitte)
-    final tank = gegner.length >= 3 ? gegner[2] : gegner.first;
+    // 2) Farben – alle Gegner zählen: Tank am meisten, Flanken mehr als Flügel
+    final tankIndex = gegner.length >= 3 ? 2 : 0;
+    final tank = gegner[tankIndex];
+    double platz(int i) => i == tankIndex ? 0.18 : (gegner.length == 5 && (i == 0 || i == 4) ? 0.08 : 0.05);
     var farbe = 0.0;
     var gegenTank = 0;
+    final getroffen = <String>{};
+    final bedroher = <String>{};
     for (final h in t) {
-      final v = farbVorteil(h.element, tank.element);
-      gegenTank += v;
-      farbe += 0.18 * v;
-      for (final g in gegner) {
-        if (!identical(g, tank)) farbe += 0.05 * farbVorteil(h.element, g.element);
+      gegenTank += farbVorteil(h.element, tank.element);
+      for (var i = 0; i < gegner.length; i++) {
+        final g = gegner[i];
+        farbe += platz(i) * farbVorteil(h.element, g.element);
+        // Umgekehrt: Gegner, die gegen diesen Helden stark sind, treffen ihn doppelt
+        if (farbVorteil(g.element, h.element) == 1 && g.effekte.any(_treffer.contains)) {
+          farbe -= g.effekte.contains('hit_aoe') ? 0.06 : 0.04;
+          getroffen.add(h.nameL);
+          bedroher.add(g.nameL);
+        }
       }
     }
     l += farbe;
@@ -812,27 +838,58 @@ class TeamBuilder {
       probleme?.add(tx('Farbnachteil gegen den Tank ${tank.nameL}${stark == null ? '' : ' – besser ${_farbName(stark)} nehmen'}',
           'Color disadvantage vs the tank ${tank.nameL}${stark == null ? '' : ' – better use ${_farbName(stark)}'}'));
     }
+    if (getroffen.length >= 3) {
+      probleme?.add(tx('${bedroher.join(', ')} treffen ${getroffen.length} eurer Helden mit doppeltem Farbschaden',
+          '${bedroher.join(', ')} hit ${getroffen.length} of your heroes with double color damage'));
+    }
 
-    // 3) Gefahren des Gegners: haben wir Konter?
-    for (final key in wichtigeBedrohungen) {
-      final bed = db.bedrohungen[key];
-      if (bed == null) continue;
-      final traeger = gegner.where((g) => g.effekte.contains(key)).toList();
-      if (traeger.isEmpty) continue;
-      final w = math.min(traeger.length, 2).toDouble();
-      final hart = t.where((h) => bed.counters.any(h.effekte.contains)).toList();
-      final weich = t.where((h) => bed.weich.any(h.effekte.contains)).toList();
-      final immun = t.where((h) => a.schutz(h, key) >= 0.75).length;
-      if (hart.isNotEmpty) {
-        l += 0.22 * w;
-        gruende?.add(tx('${bed.label} (${traeger.map((g) => g.nameL).join(', ')}) gekontert von ${hart.map((h) => h.nameL).join(', ')}',
-            '${bed.label} (${traeger.map((g) => g.nameL).join(', ')}) countered by ${hart.map((h) => h.nameL).join(', ')}'));
-      } else if (weich.isNotEmpty || immun >= 3) {
-        l += 0.0;
-      } else {
-        l -= 0.22 * w;
-        probleme?.add(tx('Keine Antwort auf ${bed.label} von ${traeger.map((g) => g.nameL).join(', ')}',
-            'No answer to ${bed.label} from ${traeger.map((g) => g.nameL).join(', ')}'));
+    // 3) Gefahren des Gegners: haben wir Konter? (mit Bauplan: gewichtet, Tempo und Ausbau zählen)
+    final plan = konter;
+    if (plan != null) {
+      for (final b in plan.bedarf) {
+        // bester Löser: hart > weich, schnell und gut ausgebaut zählt mehr
+        var bestWert = 0.0;
+        Held? loeser;
+        for (final h in t) {
+          final q = b.loest(h) * (0.55 + 0.45 * tempoWert(h.tempoId)) * wirkung(h, Modus.angriff);
+          if (q > bestWert) {
+            bestWert = q;
+            loeser = h;
+          }
+        }
+        if (bestWert >= 0.5) {
+          l += 0.25 * b.gewicht * bestWert;
+          gruende?.add(tx('${b.titel}: ${loeser!.nameL} – gegen ${b.warum}', '${b.titel}: ${loeser!.nameL} – vs ${b.warum}'));
+        } else if (bestWert > 0) {
+          l += 0.05 * b.gewicht;
+          probleme?.add(tx('${b.titel} nur schwach abgedeckt (${loeser!.nameL}) – gegen ${b.warum}',
+              '${b.titel} only weakly covered (${loeser!.nameL}) – vs ${b.warum}'));
+        } else {
+          l -= 0.25 * b.gewicht;
+          probleme?.add(tx('Fehlt: ${b.titel} – gegen ${b.warum}', 'Missing: ${b.titel} – vs ${b.warum}'));
+        }
+      }
+    } else {
+      for (final key in wichtigeBedrohungen) {
+        final bed = db.bedrohungen[key];
+        if (bed == null) continue;
+        final traeger = gegner.where((g) => g.effekte.contains(key)).toList();
+        if (traeger.isEmpty) continue;
+        final w = math.min(traeger.length, 2).toDouble();
+        final hart = t.where((h) => bed.counters.any(h.effekte.contains)).toList();
+        final weich = t.where((h) => bed.weich.any(h.effekte.contains)).toList();
+        final immun = t.where((h) => a.schutz(h, key) >= 0.75).length;
+        if (hart.isNotEmpty) {
+          l += 0.22 * w;
+          gruende?.add(tx('${bed.label} (${traeger.map((g) => g.nameL).join(', ')}) gekontert von ${hart.map((h) => h.nameL).join(', ')}',
+              '${bed.label} (${traeger.map((g) => g.nameL).join(', ')}) countered by ${hart.map((h) => h.nameL).join(', ')}'));
+        } else if (weich.isNotEmpty || immun >= 3) {
+          l += 0.0;
+        } else {
+          l -= 0.22 * w;
+          probleme?.add(tx('Keine Antwort auf ${bed.label} von ${traeger.map((g) => g.nameL).join(', ')}',
+              'No answer to ${bed.label} from ${traeger.map((g) => g.nameL).join(', ')}'));
+        }
       }
     }
 
@@ -849,7 +906,7 @@ class TeamBuilder {
     }
 
     // 5) Grundbausteine
-    if (!_hat(t, _heilung)) {
+    if (!_hat(t, _heilung) && !(plan?.bedarf.any((b) => b.key == 'heilen') ?? false)) {
       l -= 0.3;
       probleme?.add(tx('Keine Heilung im Team', 'No healing in the team'));
     }
@@ -1028,10 +1085,21 @@ class TeamBuilder {
       };
       var w = kraft(h) / 1500 + rolle / 100 + 0.8 * wirkung(h, m == Modus.gegner ? Modus.angriff : m);
       if (m == Modus.titan && titanFarbe != null) w += 0.6 * farbVorteil(h.element, titanFarbe);
+      if (gegnerFarbe != null && m != Modus.titan) w += 0.4 * farbVorteil(h.element, gegnerFarbe!);
       if (m == Modus.gegner && gegner.isNotEmpty) {
         final tank = gegner.length >= 3 ? gegner[2] : gegner.first;
         w += 0.3 * farbVorteil(h.element, tank.element);
-        w += 0.1 * a.hilftGegen(h).where((k) => gegner.any((g) => g.effekte.contains(k))).length;
+        final plan = konter;
+        if (plan != null) {
+          final rang = plan.farben.indexWhere((f) => f.farbe == h.element);
+          if (rang == 0) w += 0.15;
+          if (rang >= 3) w -= 0.1;
+          for (final b in plan.bedarf) {
+            w += 0.08 * b.gewicht * b.loest(h);
+          }
+        } else {
+          w += 0.1 * a.hilftGegen(h).where((k) => gegner.any((g) => g.effekte.contains(k))).length;
+        }
       }
       return w;
     }
@@ -1051,6 +1119,17 @@ class TeamBuilder {
         ..sort((x, y) => (kraft(y) * tempoWert(y.tempoId) * wirkung(y, fuerAufgaben))
             .compareTo(kraft(x) * tempoWert(x.tempoId) * wirkung(x, fuerAufgaben)));
       auswahl.addAll(anbieter.take(6));
+    }
+    // Gegen ein Team: je benötigtem Werkzeug die 5 besten Anbieter (sonst fehlt evtl. der einzige Reiniger)
+    final kp = konter;
+    if (m == Modus.gegner && kp != null) {
+      for (final b in kp.bedarf) {
+        final anbieter = liste.where((h) => b.loest(h) >= 1).toList()
+          ..sort((x, y) => (kraft(y) * tempoWert(y.tempoId) * wirkung(y, Modus.angriff))
+              .compareTo(kraft(x) * tempoWert(x.tempoId) * wirkung(x, Modus.angriff)));
+        auswahl.addAll(anbieter.take(5));
+      }
+      auswahl.addAll(liste.where((h) => h.element == kp.hauptFarbe).take(10));
     }
     // Mit Farbwahl: je Farbe die besten Helden dazunehmen, damit genug von jeder Farbe da sind
     if (farbMuster != null) {

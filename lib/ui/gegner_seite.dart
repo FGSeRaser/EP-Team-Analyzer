@@ -7,6 +7,7 @@ import 'package:image_picker/image_picker.dart';
 import '../daten/analyse.dart';
 import '../daten/datenbank.dart';
 import '../daten/gegner_stand.dart';
+import '../daten/konter.dart';
 import '../daten/werte.dart';
 import '../daten/sprache.dart';
 import '../daten/team_builder.dart';
@@ -33,6 +34,14 @@ class _GegnerSeiteState extends State<GegnerSeite> {
   bool _laeuft = false;
   String? _meldung;
   List<TeamVorschlag>? _ergebnis;
+  List<String> _titel = const [];
+
+  /// Nur Helden nehmen, die stark genug ausgebaut sind, um mitzuhalten
+  bool _nurBrauchbare = true;
+  int _ausgelassen = 0;
+
+  /// Ab dieser „Wirkung“ (0.15 … 1.0) zählt ein eigener Held als brauchbar
+  static const _brauchbarAb = 0.55;
 
   static List<String> get _pos => [
         tx('Flanke', 'Flank'),
@@ -131,27 +140,95 @@ class _GegnerSeiteState extends State<GegnerSeite> {
     if (mounted) setState(() => _laeuft = false);
   }
 
+  /// Eigene Helden, getrennt in brauchbar und zu schwach
+  ({List<Held> pool, TeamBuilder b, int ausgelassen}) _brauchbar(KonterPlan plan) {
+    final p = eigenerPool(context, widget.db);
+    final gegnerKraft = <String, int>{
+      for (final e in _stand.entries)
+        if (_gegner[e.key] != null) _gegner[e.key]!.id: e.value.kraft(widget.db, _gegner[e.key]!),
+    };
+    final b = TeamBuilder(Analyse(widget.db),
+        kraftVon: p.kraft, werteVon: p.werte, gegnerKraft: gegnerKraft, truppenInventar: p.truppen, konter: plan);
+    if (!_nurBrauchbare) return (pool: p.pool, b: b, ausgelassen: 0);
+    final gut = p.pool.where((h) => b.wirkung(h, Modus.angriff) >= _brauchbarAb).toList();
+    if (gut.length >= 8) return (pool: gut, b: b, ausgelassen: p.pool.length - gut.length);
+    // Zu wenige ausgebaute Helden: die besten 8 nehmen, damit überhaupt ein Team entsteht
+    final sortiert = [...p.pool]..sort((x, y) => b.wirkung(y, Modus.angriff).compareTo(b.wirkung(x, Modus.angriff)));
+    final pool = sortiert.take(8).toList();
+    return (pool: pool, b: b, ausgelassen: p.pool.length - pool.length);
+  }
+
   Future<void> _berechnen() async {
     final gegner = _gegner.whereType<Held>().toList();
-    final p = eigenerPool(context, widget.db);
-    if (gegner.isEmpty || p.pool.length < 5) return;
+    if (gegner.isEmpty) return;
     setState(() {
       _laeuft = true;
       _ergebnis = null;
     });
     await Future<void>.delayed(const Duration(milliseconds: 50));
+    if (!mounted) return;
+    final plan = konterPlan(widget.db, _gegnerMitPlatz);
+    final br = _brauchbar(plan);
+    if (br.pool.length < 5) {
+      setState(() {
+        _ergebnis = const [];
+        _laeuft = false;
+      });
+      return;
+    }
+    final p = eigenerPool(context, widget.db);
     final gegnerKraft = <String, int>{
       for (final e in _stand.entries)
         if (_gegner[e.key] != null) _gegner[e.key]!.id: e.value.kraft(widget.db, _gegner[e.key]!),
     };
-    final b = TeamBuilder(Analyse(widget.db), kraftVon: p.kraft, werteVon: p.werte, gegnerKraft: gegnerKraft, truppenInventar: p.truppen);
-    final erg = b.baue(p.pool, Modus.gegner, gegner: gegner);
+    TeamBuilder neu({List<int>? muster, List<String?> wunsch = const []}) => TeamBuilder(Analyse(widget.db),
+        kraftVon: p.kraft,
+        werteVon: p.werte,
+        gegnerKraft: gegnerKraft,
+        truppenInventar: p.truppen,
+        konter: plan,
+        farbMuster: muster,
+        farbWunsch: wunsch);
+
+    // 1) Freie Suche: bestes Team egal welche Farben
+    final frei = neu().baue(br.pool, Modus.gegner, gegner: _gegnerMitPlatz, anzahl: 3);
+    // 2) Farb-Stapel in der empfohlenen Farbe (3 + Rest) – oft der stärkste Konter
+    final stapelB = neu(muster: [3, 1, 1], wunsch: [plan.hauptFarbe]);
+    final stapel = stapelB.baue(br.pool, Modus.gegner, gegner: _gegnerMitPlatz, anzahl: 1);
+
+    String k(TeamVorschlag v) => (v.helden.map((h) => h.basisId).toList()..sort()).join('|');
+    final liste = <({TeamVorschlag v, bool stapel})>[];
+    void dazu(TeamVorschlag v, bool st) {
+      if (liste.any((x) => k(x.v) == k(v))) return;
+      liste.add((v: v, stapel: st));
+    }
+
+    if (frei.isNotEmpty) dazu(frei.first, false);
+    if (stapel.isNotEmpty) dazu(stapel.first, true);
+    for (final v in frei.skip(1)) {
+      dazu(v, false);
+    }
+    // Beste Chance zuerst
+    liste.sort((x, y) => (y.v.chance ?? 0).compareTo(x.v.chance ?? 0));
+    final stapelText = tx('Farb-Stapel: 3× ${farbName(plan.hauptFarbe)}', 'Color stack: 3× ${farbName(plan.hauptFarbe)}');
+    var alt = 0;
+    final titel = <String>[
+      for (var i = 0; i < liste.length; i++)
+        i == 0
+            ? tx('Bester Konter', 'Best counter') + (liste[i].stapel ? ' · $stapelText' : '')
+            : (liste[i].stapel ? stapelText : tx('Alternative ${++alt}', 'Alternative $alt')),
+    ];
     if (!mounted) return;
     setState(() {
-      _ergebnis = erg;
+      _ergebnis = [for (final x in liste) x.v];
+      _titel = titel;
+      _ausgelassen = br.ausgelassen;
       _laeuft = false;
     });
   }
+
+  /// Gegner in Platz-Reihenfolge (Flanke, Flügel, Tank, Flügel, Flanke); leere Plätze fallen weg
+  List<Held> get _gegnerMitPlatz => _gegner.whereType<Held>().toList();
 
   @override
   Widget build(BuildContext context) {
@@ -233,7 +310,18 @@ class _GegnerSeiteState extends State<GegnerSeite> {
                 ),
               ]),
             ),
-          if (gegner.isNotEmpty) _gefahren(t, gegner),
+          if (gegner.isNotEmpty) _bauplan(t, konterPlan(widget.db, _gegnerMitPlatz)),
+          if (gegner.isNotEmpty)
+            SwitchListTile(
+              title: Text(tx('Nur gut ausgebaute Helden', 'Only well-built heroes')),
+              subtitle: Text(tx('Lässt Helden weg, die zu wenig Leben, Verteidigung oder Angriff haben und schnell umfallen würden.',
+                  'Skips heroes with too little HP, defense or attack that would go down fast.')),
+              value: _nurBrauchbare,
+              onChanged: (v) => setState(() {
+                _nurBrauchbare = v;
+                _ergebnis = null;
+              }),
+            ),
           Padding(
             padding: const EdgeInsets.all(16),
             child: FilledButton.icon(
@@ -249,12 +337,20 @@ class _GegnerSeiteState extends State<GegnerSeite> {
               child: Text(tx('Trag zuerst mindestens 5 eigene Helden unter „Meine“ ein.',
                   'First add at least 5 of your heroes under "Mine".')),
             ),
+          if (erg != null && erg.isNotEmpty && _ausgelassen > 0)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+              child: Text(
+                  tx('$_ausgelassen deiner Helden wurden weggelassen, weil sie zu schwach ausgebaut sind.',
+                      '$_ausgelassen of your heroes were skipped because they are not built up enough.'),
+                  style: t.textTheme.bodySmall),
+            ),
           if (erg != null)
             for (var i = 0; i < erg.length; i++)
               TeamKarte(
                 db: widget.db,
                 v: erg[i],
-                titel: i == 0 ? tx('Bester Konter', 'Best counter') : tx('Alternative $i', 'Alternative $i'),
+                titel: i < _titel.length ? _titel[i] : tx('Alternative $i', 'Alternative $i'),
               ),
           if (erg != null && erg.isNotEmpty)
             Padding(
@@ -274,22 +370,83 @@ class _GegnerSeiteState extends State<GegnerSeite> {
     );
   }
 
-  Widget _gefahren(ThemeData t, List<Held> gegner) {
-    final db = widget.db;
-    final gefahren = <String, List<Held>>{};
-    for (final key in wichtigeBedrohungen) {
-      final traeger = gegner.where((g) => g.effekte.contains(key)).toList();
-      if (traeger.isNotEmpty) gefahren[key] = traeger;
+  /// „So baust du dagegen“: Farben, nötige Werkzeuge mit deinen Kandidaten, Ziele, Tipps
+  Widget _bauplan(ThemeData t, KonterPlan plan) {
+    final br = _brauchbar(plan);
+    final b = br.b;
+    double guete(Held h) => b.wirkung(h, Modus.angriff) * (0.55 + 0.45 * TeamBuilder.tempoWert(h.tempoId)) * b.kraft(h);
+
+    List<Held> kandidaten(KonterBedarf k) {
+      final bester = <String, Held>{};
+      for (final h in br.pool.where((h) => k.loest(h) >= 1)) {
+        final alt = bester[h.basisId];
+        if (alt == null || guete(h) > guete(alt)) bester[h.basisId] = h;
+      }
+      return bester.values.toList()..sort((x, y) => guete(y).compareTo(guete(x)));
     }
-    if (gefahren.isEmpty) return const SizedBox.shrink();
-    return Abschnitt(tx('Das kann der Gegner', 'What the enemy brings'), icon: Icons.warning_amber, kinder: [
-      for (final e in gefahren.entries)
+
+    final farbe1 = plan.hauptFarbe, farbe2 = plan.zweitFarbe;
+    return Abschnitt(tx('So baust du dagegen', 'How to build against it'), icon: Icons.construction, kinder: [
+      // Farben
+      Row(children: [
+        CircleAvatar(backgroundColor: elementFarbe(farbe1), radius: 9),
+        if (farbe2 != null) ...[const SizedBox(width: 4), CircleAvatar(backgroundColor: elementFarbe(farbe2), radius: 9)],
+        const SizedBox(width: 8),
+        Expanded(
+          child: Text(
+            farbe2 == null
+                ? tx('Farbe: vor allem ${farbName(farbe1)}', 'Color: mainly ${farbName(farbe1)}')
+                : tx('Farben: ${farbName(farbe1)}, dazu ${farbName(farbe2)}', 'Colors: ${farbName(farbe1)}, plus ${farbName(farbe2)}'),
+            style: const TextStyle(fontWeight: FontWeight.bold),
+          ),
+        ),
+      ]),
+      for (final h in plan.hinweise)
+        Padding(padding: const EdgeInsets.only(top: 4), child: Text('• $h', style: t.textTheme.bodySmall)),
+      const Divider(height: 20),
+      // Werkzeuge
+      Text(tx('Das brauchst du im Team', 'What your team needs'), style: t.textTheme.titleSmall),
+      const SizedBox(height: 4),
+      if (plan.bedarf.isEmpty) Text(tx('Nichts Besonderes – einfach stark und mit Farbvorteil angreifen.', 'Nothing special – just attack strong with color advantage.')),
+      for (final k in plan.bedarf) ...[
+        Builder(builder: (_) {
+          final kand = kandidaten(k);
+          return Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Icon(kand.isEmpty ? Icons.cancel : Icons.check_circle, size: 18, color: kand.isEmpty ? t.colorScheme.error : Colors.green),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(k.titel + (k.gewicht >= 1.2 ? tx('  · wichtig', '  · important') : ''),
+                      style: const TextStyle(fontWeight: FontWeight.w600)),
+                  Text(tx('gegen ${k.warum}', 'vs ${k.warum}'), style: t.textTheme.bodySmall),
+                  Text(
+                    kand.isEmpty
+                        ? tx('Hast du nicht (gut ausgebaut) – Lücke, die du mit Gegenständen (z. B. Antidot, Mana-Trank) füllen musst',
+                            'You don\'t have it (well built) – a gap to cover with items (e.g. antidote, mana potion)')
+                        : tx('Deine Kandidaten: ${kand.take(3).map((h) => h.nameL).join(', ')}', 'Your candidates: ${kand.take(3).map((h) => h.nameL).join(', ')}'),
+                    style: t.textTheme.bodySmall?.copyWith(color: kand.isEmpty ? t.colorScheme.error : t.colorScheme.primary),
+                  ),
+                ]),
+              ),
+            ]),
+          );
+        }),
+      ],
+      const Divider(height: 20),
+      // Ziele
+      Text(tx('Reihenfolge zum Ausschalten', 'Order to take them out'), style: t.textTheme.titleSmall),
+      const SizedBox(height: 4),
+      for (var i = 0; i < plan.ziele.length; i++)
         Padding(
-          padding: const EdgeInsets.only(bottom: 4),
-          child: Text.rich(TextSpan(children: [
-            TextSpan(text: '${db.bedrohungName(e.key)}: ', style: const TextStyle(fontWeight: FontWeight.bold)),
-            TextSpan(text: e.value.map((h) => h.nameL).join(', ')),
-          ])),
+          padding: const EdgeInsets.only(top: 3),
+          child: Row(children: [
+            SizedBox(width: 22, child: Text('${i + 1}.', style: const TextStyle(fontWeight: FontWeight.bold))),
+            HeldBild(plan.ziele[i].held, groesse: 26),
+            const SizedBox(width: 8),
+            Expanded(child: Text('${plan.ziele[i].held.nameL} – ${plan.ziele[i].grund}', style: t.textTheme.bodySmall)),
+          ]),
         ),
     ]);
   }

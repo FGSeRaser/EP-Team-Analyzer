@@ -21,6 +21,7 @@ import 'package:ep_team_analyzer/erkennung/truppen_text.dart';
 import 'package:ep_team_analyzer/erkennung/titan_text.dart';
 import 'package:ep_team_analyzer/daten/titan.dart';
 import 'package:ep_team_analyzer/daten/gegner_stand.dart';
+import 'package:ep_team_analyzer/daten/konter.dart';
 import 'package:ep_team_analyzer/daten/talente.dart';
 import 'package:ep_team_analyzer/daten/news.dart';
 import 'package:ep_team_analyzer/daten/chat_texte.dart';
@@ -305,6 +306,39 @@ Mi/Do	02.12.26	03.12.26		War mode: Rush
     expect(farbVorteil('rot', 'gruen'), 1);
     expect(farbVorteil('gruen', 'rot'), -1);
     expect(farbVorteil('gelb', 'lila'), 1);
+  });
+
+  test('Konter-Bauplan: alle Gegner zählen, Werkzeuge und Farbe passen', () {
+    final aktuell = db.helden.where((h) => !h.kommend && h.sterne == 5 && h.kostuemVon == null).toList();
+    // Eis-Mono-Team mit Mana-Verlangsamung und Heilung
+    final blau = aktuell.where((h) => h.element == 'blau').toList();
+    final gegner = <Held>[];
+    void nimm(String fx, [int n = 1]) =>
+        gegner.addAll(blau.where((h) => h.effekte.contains(fx) && !gegner.any((g) => g.basisId == h.basisId)).take(n));
+    nimm('mana_debuff');
+    nimm('heal');
+    nimm('def_up');
+    nimm('hit_aoe', 2);
+    final heiler = gegner[1];
+    final plan = konterPlan(db, gegner);
+    expect(plan.hauptFarbe, 'gruen', reason: plan.farben.toString());
+    expect(plan.bedarf.any((b) => b.hart.contains('cleanse')), isTrue);
+    expect(plan.bedarf.any((b) => b.hart.contains('heal_block')), isTrue);
+    expect(plan.ziele.length, gegner.length);
+    // Der Heiler gehört nach vorne in die Ziel-Liste
+    expect(plan.ziele.take(3).map((z) => z.held), contains(heiler));
+
+    // Mit Bauplan: das beste Team bringt einen Reiniger mit, wenn es einen gibt
+    final pool = aktuell.where((h) => !gegner.contains(h)).take(150).toList();
+    final b = TeamBuilder(Analyse(db), konter: plan);
+    final v = b.baue(pool, Modus.gegner, gegner: gegner);
+    expect(v, isNotEmpty);
+    expect(v.first.chance, inInclusiveRange(3, 97));
+    final reiniger = plan.bedarf.firstWhere((x) => x.hart.contains('cleanse'));
+    expect(v.first.helden.any((h) => reiniger.loest(h) >= 1), isTrue, reason: v.first.helden.map((h) => h.nameL).join(', '));
+    expect(v.first.helden.where((h) => h.element == 'gruen').length, greaterThanOrEqualTo(2),
+        reason: v.first.helden.map((h) => '${h.nameL} ${h.element}').join(', '));
+    expect(v.first.helden.every((h) => b.wirkung(h, Modus.angriff) >= 0.5), isTrue);
   });
 
   test('Truppen: legendäre Truppe passt zur Klasse', () {

@@ -42,7 +42,8 @@ Die Heldendaten und News aktualisieren sich **alle 6 Stunden** automatisch – n
 **Teams**
 - **Team-Builder**: beste Teams aus deiner Sammlung für Verteidigung (mit Aufstellung), Angriff, Krieg (6 Teams ohne doppelte Helden) und Titan (mit Farbvorteil). Achtet auf echte Leben/Verteidigung/Angriff – Helden, die nach einem Treffer umfallen, fliegen raus. Ausgewogen statt „die 5 Stärksten“, mit **Farbwahl** (Mono, 4-1, 3-2, 3-1-1, 2-2-1, Regenbogen)
 - **Meine Teams**: Teams speichern, Helden tauschen, Helden einplanen, die du noch nicht hast; Warnung bei doppelten Helden im Krieg
-- **Gegner-Analyse**: Gegnerteam per Screenshot oder Auswahl → deine besten Teams mit geschätzter Gewinnchance und Begründung
+- **Gegner-Analyse / Konter-Finder**: Gegnerteam per Screenshot → Bauplan (welche Farben, welche Konter wie Reinigen/Bannen/Lakaien zerstören, wen zuerst ausschalten) und deine besten Konter-Teams – nur aus gut ausgebauten Helden, inkl. Farb-Stapel-Variante
+- **Event-Helfer**: laufende Events aus dem offiziellen Kalender, Teams nach Event-Regeln bauen (bis 3★/4★, eine Farbe, Regenbogen, ohne Heilung, Gegnerfarbe)
 - **Team-Check**: 5 beliebige Helden prüfen – Stärken, Lücken, Hinweise
 
 **Helden & Ausbau**
