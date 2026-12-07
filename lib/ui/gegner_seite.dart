@@ -17,7 +17,10 @@ import '../erkennung/screenshot.dart';
 import '../overlay/auto_scan.dart';
 import '../overlay/overlay_steuerung.dart';
 import '../overlay/scan_foto.dart';
+import '../sim/duell.dart';
+import '../sim/sim_aufbau.dart';
 import 'duell_seite.dart';
+import 'sammlung_scope.dart';
 import 'gegner_held_sheet.dart';
 import 'held_detail.dart';
 import 'helden_liste.dart';
@@ -40,6 +43,7 @@ class _GegnerSeiteState extends State<GegnerSeite> {
   String? _meldung;
   List<TeamVorschlag>? _ergebnis;
   List<String> _titel = const [];
+  List<int?> _sim = const [];
 
   /// Nur Helden nehmen, die stark genug ausgebaut sind, um mitzuhalten
   bool _nurBrauchbare = true;
@@ -242,8 +246,29 @@ class _GegnerSeiteState extends State<GegnerSeite> {
     for (final v in frei.skip(1)) {
       dazu(v, false);
     }
-    // Beste Chance zuerst
-    liste.sort((x, y) => (y.v.chance ?? 0).compareTo(x.v.chance ?? 0));
+    // Jeden Kandidaten im Kampfsimulator gegen genau dieses Gegnerteam antreten lassen
+    final sim = <String, double>{};
+    try {
+      if (!mounted) return;
+      final sammlung = SammlungScope.lesen(context);
+      final db = widget.db;
+      final fremd = [
+        for (var i = 0; i < 5; i++)
+          if (_gegner[i] != null) gegnerEinheit(db, _gegner[i]!, _stand[i])
+      ];
+      final famFremd = familienWerte(db, _gegnerMitPlatz);
+      for (final x in liste) {
+        final eigen = eigeneEinheiten(db, sammlung, x.v.helden);
+        final e = await duellRechnen(eigen, fremd, kaempfe: 200, famA: familienWerte(db, x.v.helden), famV: famFremd);
+        sim[k(x.v)] = e.siegChance;
+      }
+    } catch (_) {
+      sim.clear(); // Simulator nicht verfügbar → Schätzung bleibt
+    }
+    // Beste Chance zuerst (simuliert, sonst geschätzt)
+    liste.sort((x, y) => sim.isNotEmpty
+        ? (sim[k(y.v)] ?? 0).compareTo(sim[k(x.v)] ?? 0)
+        : (y.v.chance ?? 0).compareTo(x.v.chance ?? 0));
     final stapelText = tx('Farb-Stapel: 3× ${farbName(plan.hauptFarbe)}', 'Color stack: 3× ${farbName(plan.hauptFarbe)}');
     var alt = 0;
     final titel = <String>[
@@ -255,6 +280,7 @@ class _GegnerSeiteState extends State<GegnerSeite> {
     if (!mounted) return;
     setState(() {
       _ergebnis = [for (final x in liste) x.v];
+      _sim = [for (final x in liste) sim[k(x.v)] == null ? null : (sim[k(x.v)]! * 100).round()];
       _titel = titel;
       _ausgelassen = br.ausgelassen;
       _laeuft = false;
@@ -411,18 +437,19 @@ class _GegnerSeiteState extends State<GegnerSeite> {
                 db: widget.db,
                 v: erg[i],
                 titel: i < _titel.length ? _titel[i] : tx('Alternative $i', 'Alternative $i'),
+                simChance: i < _sim.length ? _sim[i] : null,
                 onSimulieren: () => duellOeffnen(context, widget.db, meins: erg[i].helden, gegner: _gegner, gegnerStand: _stand),
               ),
           if (erg != null && erg.isNotEmpty)
             Padding(
               padding: const EdgeInsets.all(16),
               child: Text(
-                tx('Die Prozentzahl ist eine Schätzung aus Stärke, Farbvorteil (vor allem gegen den Tank), '
-                        'Kontern gegen die Effekte des Gegners und Heilung. Für eine echte Durchrechnung tippe „Kampf simulieren“. '
-                        'Glück beim Steinefallen und Truppen/Embleme des Gegners kann die App nicht kennen.',
-                    'The percentage is an estimate from power, color advantage (especially vs the tank), '
-                        'counters to the enemy effects and healing. For a real playthrough tap "Simulate battle". '
-                        'Tile luck and the enemy troops/emblems are unknown to the app.'),
+                tx('Die Prozentzahl mit dem Kampf-Symbol kommt aus dem Kampfsimulator: 200 Kämpfe deines Teams gegen genau dieses '
+                        'Gegnerteam, Zug für Zug mit Spielbrett, Fähigkeiten, Truppen und Emblemen. Die Truppen des Gegners kennt die App nicht '
+                        '(angenommen: Krit-Truppen), und die Spielformeln sind nur angenähert – „Kampf simulieren“ zeigt Details und einen Beispielkampf.',
+                    'The percentage with the battle icon comes from the battle simulator: 200 fights of your team against exactly this '
+                        'enemy team, turn by turn with board, skills, troops and emblems. The enemy troops are unknown (assumed: crit troops), '
+                        'and the game formulas are approximated – "Simulate battle" shows details and an example fight.'),
                 style: t.textTheme.bodySmall,
               ),
             ),

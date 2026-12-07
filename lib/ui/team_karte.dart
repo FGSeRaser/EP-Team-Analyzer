@@ -32,8 +32,18 @@ class TeamKarte extends StatelessWidget {
 
   /// Kampfsimulator öffnen (Standard: dieses Team als Angreifer, Gegner frei wählbar)
   final VoidCallback? onSimulieren;
+
+  /// Siegchance laut Kampfsimulator (ersetzt die Schätzung)
+  final int? simChance;
   const TeamKarte(
-      {super.key, required this.db, required this.v, required this.titel, this.positionen = false, this.modus, this.onSimulieren});
+      {super.key,
+      required this.db,
+      required this.v,
+      required this.titel,
+      this.positionen = false,
+      this.modus,
+      this.onSimulieren,
+      this.simChance});
 
   static List<String> get _pos => [
         tx('Flanke', 'Flank'),
@@ -68,7 +78,24 @@ class TeamKarte extends StatelessWidget {
               onPressed: onSimulieren ??
                   () => duellOeffnen(context, db, meins: v.helden, verteidigt: modus == Modus.verteidigung),
             ),
-            if (v.chance != null)
+            if (simChance != null)
+              Tooltip(
+                message: tx('Siegchance im Kampfsimulator (200 Kämpfe)', 'Win chance in the battle simulator (200 fights)'),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: chancenFarbe(simChance!).withAlpha(50),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: chancenFarbe(simChance!)),
+                  ),
+                  child: Row(mainAxisSize: MainAxisSize.min, children: [
+                    Icon(Icons.sports_kabaddi, size: 16, color: chancenFarbe(simChance!)),
+                    const SizedBox(width: 4),
+                    Text('$simChance %', style: t.textTheme.titleMedium?.copyWith(color: chancenFarbe(simChance!))),
+                  ]),
+                ),
+              )
+            else if (v.chance != null)
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                 decoration: BoxDecoration(
