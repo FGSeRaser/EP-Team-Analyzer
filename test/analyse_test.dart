@@ -372,7 +372,7 @@ Mi/Do	02.12.26	03.12.26		War mode: Rush
   });
 
   test('Echtes Team (Daemon, Cleopatra, Shaw, Zarga, Lazara): Rollen und Kombo-Texte stimmen', () {
-    Held h(String n) => db.helden.firstWhere((x) => x.nameDe == n && x.kostuemVon == null && !x.kommend);
+    Held h(String n) => db.helden.firstWhere((x) => (x.name == n || x.nameEn == n) && x.kostuemVon == null && !x.kommend);
     final t = [h('Daemon'), h('Cleopatra'), h('Shaw'), h('Zarga'), h('Lazara')];
     expect(TeamBuilder.hauptRolle(h('Lazara')), isNot('heiler'));
     final b = TeamBuilder(Analyse(db));
