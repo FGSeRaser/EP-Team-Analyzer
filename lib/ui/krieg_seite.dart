@@ -296,6 +296,7 @@ class _KriegEditorSeiteState extends State<KriegEditorSeite> {
     if (s != null) {
       _uebernehmen(s);
     } else {
+      angriffeProSpielerLaden().then((n) => mounted ? setState(() => _angriffe = n) : null);
       final h = DateTime.now();
       _datum.text = '${h.day.toString().padLeft(2, '0')}.${h.month.toString().padLeft(2, '0')}.${h.year % 100}';
       _modus.text = 'Rush';
@@ -447,9 +448,23 @@ class _KriegEditorSeiteState extends State<KriegEditorSeite> {
         ]),
         Row(children: [
           Expanded(child: Text(tx('Angriffe pro Spieler', 'Attacks per player'))),
-          IconButton(onPressed: _angriffe > 1 ? () => setState(() => _angriffe--) : null, icon: const Icon(Icons.remove_circle_outline)),
+          IconButton(
+              onPressed: _angriffe > 1
+                  ? () {
+                      setState(() => _angriffe--);
+                      angriffeProSpielerSpeichern(_angriffe);
+                    }
+                  : null,
+              icon: const Icon(Icons.remove_circle_outline)),
           Text('$_angriffe', style: t.textTheme.titleMedium),
-          IconButton(onPressed: _angriffe < 12 ? () => setState(() => _angriffe++) : null, icon: const Icon(Icons.add_circle_outline)),
+          IconButton(
+              onPressed: _angriffe < 12
+                  ? () {
+                      setState(() => _angriffe++);
+                      angriffeProSpielerSpeichern(_angriffe);
+                    }
+                  : null,
+              icon: const Icon(Icons.add_circle_outline)),
         ]),
         const Divider(),
         for (final (i, z) in _zeilen.indexed)

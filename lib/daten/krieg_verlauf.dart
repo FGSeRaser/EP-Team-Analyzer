@@ -289,6 +289,9 @@ class KriegBericht {
   final Map<String, TopEintrag> top = {};
   int? punkteWir, punkteGegner;
 
+  /// Angriffe pro Spieler im Krieg (im Spiel immer 6) – einstellbar, wird gespeichert
+  int angriffeProSpieler = 6;
+
   KriegBericht();
   String? allianzWir, allianzGegner, ergebnis;
 
@@ -335,6 +338,34 @@ class KriegBericht {
     zusammengefuehrt += _aehnlicheZusammenfuehren();
     zusammengefuehrt += _ueberPunkteZusammenfuehren();
     zusammengefuehrt += abgeschnitteneZusammenfuehren();
+    doppelteEntfernt += _doppelteKuerzen();
+  }
+
+  /// Wie viele doppelt gelesene Angriffe entfernt wurden
+  int doppelteEntfernt = 0;
+
+  /// Mehr Angriffe als erlaubt? Dann sind es doppelt gelesene Zeilen (überlappende Screenshots):
+  /// gleiche Angriffe (gleiche Punkte, gleiches Ziel) streichen, bis das Limit passt.
+  int _doppelteKuerzen() {
+    var n = 0;
+    final zahl = <String, int>{};
+    for (final a in verlauf) {
+      zahl[nameSchluessel(a.angreifer)] = (zahl[nameSchluessel(a.angreifer)] ?? 0) + 1;
+    }
+    for (final e in zahl.entries.where((e) => e.value > angriffeProSpieler)) {
+      var zuviel = e.value - angriffeProSpieler;
+      for (var i = verlauf.length - 1; i >= 0 && zuviel > 0; i--) {
+        final a = verlauf[i];
+        if (nameSchluessel(a.angreifer) != e.key) continue;
+        final frueher = verlauf.take(i).any((x) => _zeileGleich(x, a));
+        if (frueher) {
+          verlauf.removeAt(i);
+          zuviel--;
+          n++;
+        }
+      }
+    }
+    return n;
   }
 
   /// Wie oft kommt ein Name vor (Verlauf zählt, Top-Liste einmal)
@@ -541,6 +572,7 @@ class KriegBericht {
         'aw': allianzWir,
         'ag': allianzGegner,
         'e': ergebnis,
+        'aps': angriffeProSpieler,
       };
 
   factory KriegBericht.ausJson(Map<String, dynamic> j) {
@@ -555,7 +587,8 @@ class KriegBericht {
       ..punkteGegner = (j['pg'] as num?)?.toInt()
       ..allianzWir = j['aw'] as String?
       ..allianzGegner = j['ag'] as String?
-      ..ergebnis = j['e'] as String?;
+      ..ergebnis = j['e'] as String?
+      ..angriffeProSpieler = (j['aps'] as num?)?.toInt() ?? 6;
     return b;
   }
 
@@ -570,7 +603,7 @@ class KriegBericht {
       KriegInfo()
         ..datum = datum
         ..modus = [allianzGegner, ergebnisText].whereType<String>().join(' · '),
-      angriffe: meisteAngriffe == 0 ? 6 : meisteAngriffe,
+      angriffe: angriffeProSpieler,
     );
     k.bericht = this;
     return k;
@@ -601,7 +634,7 @@ class KriegBericht {
         b.writeln(tx('🛡️ Beste Verteidigung: ${v.name} (${v.verteidigt}× angegriffen, Ø ${v.abgegebenSchnitt.toStringAsFixed(0)} abgegeben)',
             '🛡️ Best defense: ${v.name} (${v.verteidigt}× attacked, avg ${v.abgegebenSchnitt.toStringAsFixed(0)} lost)'));
       }
-      final max = meisteAngriffe;
+      final max = angriffeProSpieler;
       final fehlen = wir.where((s) => s.angriffe < max).toList();
       if (fehlen.isNotEmpty && verlauf.isNotEmpty) {
         b.writeln(tx('⚠️ Weniger als $max Angriffe: ${fehlen.map((s) => '${s.name} (${s.angriffe})').join(', ')}',

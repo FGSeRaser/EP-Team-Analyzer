@@ -169,4 +169,26 @@ void main() {
     expect(wir.where((s) => s.name.startsWith('Bergkrist')).length, 1);
     expect(wir.firstWhere((s) => s.name == 'flocke').angriffe, 2);
   });
+
+  test('Mehr als 6 Angriffe: doppelt gelesene Zeilen werden gestrichen, Auswertung nutzt 6', () {
+    final b = KriegBericht();
+    const f = [
+      KriegAngriff('flocke', 81, 'Sagge', true),
+      KriegAngriff('flocke', 77, 'Aeon', true),
+      KriegAngriff('flocke', 17, 'Aeon', true),
+      KriegAngriff('flocke', 56, 'Nevyn2', true),
+      KriegAngriff('flocke', 80, 'Strong king', true),
+      KriegAngriff('flocke', 10, 'Aeon', true),
+    ];
+    b.hinzufuegen(const KriegSeite([...f], [], null, null, null, null, null));
+    // Zweites Bild ohne erkannte Überlappung: zwei Zeilen kommen doppelt
+    b.hinzufuegen(const KriegSeite([KriegAngriff('Dirk', 5, 'Krille', true), KriegAngriff('flocke', 56, 'Nevyn2', true), KriegAngriff('flocke', 80, 'Strong king', true)],
+        [], null, null, null, null, null));
+    b.aufloesen();
+    final fl = b.statistik(wir: true).firstWhere((s) => s.name == 'flocke');
+    expect(fl.angriffe, 6);
+    expect(fl.punkte, 321);
+    expect(b.doppelteEntfernt, 2);
+    expect(b.alsAuswertung().angriffe, 6);
+  });
 }

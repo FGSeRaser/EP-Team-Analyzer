@@ -4,12 +4,17 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../daten/krieg_auswertung.dart';
 import '../daten/krieg_verlauf.dart';
 import '../daten/sprache.dart';
 import '../erkennung/krieg_screenshot.dart';
 import '../erkennung/screenshot.dart';
+
+/// Gespeicherte Einstellung „Angriffe pro Spieler“ (Standard 6)
+Future<int> angriffeProSpielerLaden() async => (await SharedPreferences.getInstance()).getInt('krieg_angriffe') ?? 6;
+Future<void> angriffeProSpielerSpeichern(int n) async => (await SharedPreferences.getInstance()).setInt('krieg_angriffe', n);
 
 String _datumHeute() {
   final d = DateTime.now();
@@ -33,6 +38,7 @@ class _KriegScanSeiteState extends State<KriegScanSeite> {
   Future<void> _waehlen() async {
     final dateien = await ImagePicker().pickMultiImage();
     if (dateien.isEmpty) return;
+    _bericht.angriffeProSpieler = await angriffeProSpielerLaden();
     setState(() => _laeuft = true);
     for (final (i, d) in dateien.indexed) {
       setState(() => _fortschritt = tx('Lese Bild ${i + 1} von ${dateien.length} …', 'Reading image ${i + 1} of ${dateien.length} …'));
@@ -238,7 +244,7 @@ class _KriegBerichtAnsichtState extends State<KriegBerichtAnsicht> {
     final t = Theme.of(context);
     final b = widget.bericht;
     final liste = b.statistik(wir: !_gegner);
-    final maxAngriffe = b.meisteAngriffe;
+    final maxAngriffe = b.angriffeProSpieler;
     final pw = b.punkteWir, pg = b.punkteGegner;
     final sieg = b.ergebnis == 'sieg' || (b.ergebnis == null && pw != null && pg != null && pw > pg);
 
@@ -247,6 +253,7 @@ class _KriegBerichtAnsichtState extends State<KriegBerichtAnsicht> {
     final besterSchlag = b.verlauf.where((a) => a.wir).fold<KriegAngriff?>(null, (x, a) => x == null || a.punkte > x.punkte ? a : x);
     final vert = wir.where((s) => s.verteidigt >= 2).toList()..sort((x, y) => x.abgegebenSchnitt.compareTo(y.abgegebenSchnitt));
     final fehlen = wir.where((s) => s.angriffe < maxAngriffe).toList();
+    final zuviel = wir.where((s) => s.angriffe > maxAngriffe).toList();
 
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       Card(
@@ -282,6 +289,35 @@ class _KriegBerichtAnsichtState extends State<KriegBerichtAnsicht> {
                   style: t.textTheme.bodySmall?.copyWith(color: ok ? Colors.green : Colors.orange),
                 );
               }),
+            Row(children: [
+              Expanded(child: Text(tx('Angriffe pro Spieler', 'Attacks per player'), style: t.textTheme.bodySmall)),
+              IconButton(
+                visualDensity: VisualDensity.compact,
+                onPressed: maxAngriffe > 1
+                    ? () {
+                        b.angriffeProSpieler--;
+                        angriffeProSpielerSpeichern(b.angriffeProSpieler);
+                        _fertig();
+                      }
+                    : null,
+                icon: const Icon(Icons.remove_circle_outline, size: 20),
+              ),
+              Text('$maxAngriffe', style: const TextStyle(fontWeight: FontWeight.bold)),
+              IconButton(
+                visualDensity: VisualDensity.compact,
+                onPressed: maxAngriffe < 12
+                    ? () {
+                        b.angriffeProSpieler++;
+                        angriffeProSpielerSpeichern(b.angriffeProSpieler);
+                        _fertig();
+                      }
+                    : null,
+                icon: const Icon(Icons.add_circle_outline, size: 20),
+              ),
+            ]),
+            if (b.doppelteEntfernt > 0)
+              Text(tx('${b.doppelteEntfernt} doppelt gelesene Angriffe entfernt (mehr als $maxAngriffe pro Spieler).', '${b.doppelteEntfernt} double-read attacks removed (more than $maxAngriffe per player).'),
+                  style: t.textTheme.bodySmall),
             if (b.zusammengefuehrt > 0)
               Text(tx('${b.zusammengefuehrt} verlesene/abgeschnittene Namen automatisch zusammengeführt.', '${b.zusammengefuehrt} misread/cut-off names merged automatically.'),
                   style: t.textTheme.bodySmall),
@@ -297,6 +333,9 @@ class _KriegBerichtAnsichtState extends State<KriegBerichtAnsicht> {
               if (vert.isNotEmpty)
                 _Highlight('🛡️', tx('Beste Verteidigung: ${vert.first.name} (Ø ${vert.first.abgegebenSchnitt.toStringAsFixed(0)} abgegeben)',
                     'Best defense: ${vert.first.name} (avg ${vert.first.abgegebenSchnitt.toStringAsFixed(0)} lost)')),
+              if (zuviel.isNotEmpty)
+                _Highlight('❗', tx('Mehr als $maxAngriffe Angriffe (doppelt gelesen?): ${zuviel.map((s) => '${s.name} (${s.angriffe})').join(', ')}',
+                    'More than $maxAngriffe attacks (read twice?): ${zuviel.map((s) => '${s.name} (${s.angriffe})').join(', ')}')),
               if (fehlen.isNotEmpty && b.verlauf.isNotEmpty)
                 _Highlight('⚠️', tx('Weniger als $maxAngriffe Angriffe: ${fehlen.map((s) => '${s.name} (${s.angriffe})').join(', ')}',
                     'Fewer than $maxAngriffe attacks: ${fehlen.map((s) => '${s.name} (${s.angriffe})').join(', ')}')),
@@ -357,7 +396,10 @@ class _KriegBerichtAnsichtState extends State<KriegBerichtAnsicht> {
                 ])),
                 DataCell(Text('${s.gesamt}', style: const TextStyle(fontWeight: FontWeight.bold))),
                 DataCell(Text(s.angriffe == 0 ? '–' : '${s.angriffe}',
-                    style: TextStyle(color: !_gegner && s.angriffe < maxAngriffe && s.angriffe > 0 ? Colors.orange : null))),
+                    style: TextStyle(
+                        color: s.angriffe > maxAngriffe
+                            ? Colors.red
+                            : (!_gegner && s.angriffe < maxAngriffe && s.angriffe > 0 ? Colors.orange : null)))),
                 DataCell(Text(s.angriffe == 0 ? '–' : s.schnitt.toStringAsFixed(0))),
                 DataCell(Text(s.angriffe == 0 ? '–' : '${s.beste}')),
                 DataCell(Text(s.angriffe == 0 ? '–' : '${s.nullRunden}')),
