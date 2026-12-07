@@ -1,7 +1,20 @@
 {
  "quelle": "empiresandpuzzles.com/news",
- "stand": "2026-12-06T20:27Z",
+ "stand": "2026-12-07T08:02Z",
  "artikel": [
+  {
+   "titel": "Version 91 Release Notes & Status",
+   "datum": "2026-12-07",
+   "url": "https://www.empiresandpuzzles.com/news/version-91-release-notes-and-status",
+   "kurz": "Version 91 Release Notes & Status",
+   "text": "Version 91 Release Notes & Status\nDecember 7, 2026\n\n\n\nRelease Notes\n[NEW & UPDATED CONTENT]\nPeppermint Parade seasonal event\nA brand new Winter event inspired by the Nutcracker. There’s an original quest and family of heroes to meet. Yule love it!\nNew Legendary Troops!\nPrepare for a new wave of Legendary Troops. They’ve ditched the class requirements, and now each one comes with its own troop ability.\nTavern serves up the longest yard of ale\nPlay ball with the Gridiron Club Heroes, whose playbook includes different mana speeds when they are on offense or defense.\nHammer in Thor’s Smithy\nTap tap tap on this new Summon to increase your reward’s rarity, featuring items and Heroes.\nA Bloom of Dryads in Covenant Summon\nThe full Dryad family will roll out in Covenant, arriving with an updated Camouflage passive skill!\nImproved rewards in Paths of Adventure\nUpdated loot, milestones with multiple choice rewards, and even a chance to receive Platinum from chests!\n\n[IMPROVEMENTS & FIXES]\nImprovements\n• Updated icons for multiple Reflect, Reduce, and Resist status effects\n\nFixes\n• Eldritch Horror revives now show correct visuals for Growth and Wither effects\n\n• Fixed a minor visual glitch at the bottom of Dragon Fated Summon\n\n• Fixed the order of operations in Mu Gui’s special skill, where Full Removal was being cast before direct effects were applied\n\n• Fixed a visual issue with overlapping numbers when an enemy hero has Ambush and Stack at the same time. Numbers are now more separated to increase readability\n\n• Fixed issues with Draugr and Zombie transformed heroes being super tiny",
+   "arten": [
+    "version"
+   ],
+   "titel_de": "Versionshinweise und Status zu Version 91",
+   "text_de": "Version 91 – Versionshinweise und Status\n7. Dezember 2026\n\n\n\nVersionshinweise\n[NEUER & AKTUALISIERTER INHALT]\nSaisonales Peppermint Parade-Event\nEin brandneues Winter-Event, inspiriert vom Nussknacker. Es gibt eine originelle Quest und eine Heldenfamilie, die es zu treffen gilt. Yule, ich liebe es!\nNeue legendäre Truppen!\nBereiten Sie sich auf eine neue Welle legendärer Truppen vor. Sie haben die Klassenanforderungen abgeschafft und jetzt verfügt jede über eine eigene Truppenfähigkeit.\nDie Taverne serviert den längsten Meter Bier.\nSpielen Sie mit den Gridiron Club Heroes, deren Spielbuch unterschiedliche Manageschwindigkeiten vorsieht, wenn sie in der Offensive oder in der Defensive sind.\nHammer in Thors Schmiede\nTippe, tippe, tippe auf diese neue Beschwörung, um die Seltenheit deiner Belohnung mit Gegenständen und Helden zu erhöhen.\nEine Blüte von Dryaden in Covenant Summon\nDie gesamte Dryaden-Familie wird in Covenant auf den Markt kommen und mit einer aktualisierten passiven Fähigkeit „Tarnung“ eintreffen!\nVerbesserte Belohnungen in Paths of Adventure\nAktualisierte Beute, Meilensteine ​​mit Multiple-Choice-Belohnungen und sogar eine Chance, Platin aus Truhen zu erhalten!\n\n[VERBESSERUNGEN & FEHLERBEHEBUNGEN]\nVerbesserungen\n• Aktualisierte Symbole für mehrere Statuseffekte „Reflektieren“, „Reduzieren“ und „Resistenz“\n\nKorrekturen\n• Eldritch Horror-Wiederbelebung zeigt jetzt die korrekte Grafik für Wachstums- und Verdorrungseffekte\n\n• Ein kleiner visueller Fehler am unteren Rand von Dragon Fated Summon wurde behoben\n\n• Die Reihenfolge der Vorgänge wurde korrigiert Mu Guis Spezialfähigkeit, bei der „Vollständige Entfernung“ gewirkt wurde, bevor direkte Effekte angewendet wurden.\n\n• Ein visuelles Problem mit überlappenden Zahlen wurde behoben, wenn ein gegnerischer Held gleichzeitig „Hinterhalt“ und „Stack“ hatte. Die Zahlen sind jetzt stärker getrennt, um die Lesbarkeit zu verbessern\n\n• Es wurden Probleme behoben, bei denen Draugr- und Zombie-verwandelte Helden sehr klein waren",
+   "kurz_de": "Versionshinweise und Status zu Version 91"
+  },
   {
    "titel": "Scrolls of Aggregation #161",
    "datum": "2026-12-05",
@@ -447,7 +460,7 @@
    "arten": [
     "statistik"
    ],
-   "titel_de": "Schriftrollen der Aggregation Nr. 140"
+   "titel_de": "Schriftrollen der Aggregation #140"
   },
   {
    "titel": "Version 87 Release Notes & Status",
@@ -471,15 +484,6 @@
     "statistik"
    ],
    "titel_de": "Schriftrollen der Aggregation Nr. 139"
-  },
-  {
-   "titel": "Sunbay Sharks get a boost!",
-   "datum": "2026-06-08",
-   "url": "https://www.empiresandpuzzles.com/news/the-sunbay-sharks-get-a-boost",
-   "arten": [
-    "info"
-   ],
-   "titel_de": "Sunbay Sharks bekommen einen Schub!"
   }
  ],
  "kalender": [
