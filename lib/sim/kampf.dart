@@ -172,6 +172,7 @@ class Kampf {
     }
     for (final seite in s) {
       for (final k in seite) {
+        _passiveAnwenden(k);
         for (final st in k.pa) {
           for (final z in _ziele(k, _s(st, 'z', 'c'), null)) {
             _schritt(k, {...st, '_p': 1}, z);
@@ -180,6 +181,27 @@ class Kampf {
       }
     }
   }
+
+  /// Häufige Passivfähigkeiten (Heldenpassive) nach ihrer Kennung
+  void _passiveAnwenden(Kaempfer k) {
+    for (final p in k.passive) {
+      if (p.startsWith('dodge_enemy_damage_special')) {
+        k.fx.add(SimEffekt('dodge', 0.15, 999, true, nd: true));
+      } else if (p.startsWith('special_damage_reduction') || p.startsWith('share_received_damage')) {
+        k.fx.add(SimEffekt('dmgin', -0.1, 999, true, nd: true));
+      } else if (p.startsWith('reduced_healing_for_all_enemies')) {
+        for (final g in s[1 - k.seite]) {
+          g.fx.add(SimEffekt('healin', -0.5, 999, false, nd: true));
+        }
+      } else if (p.startsWith('reduce_revival_health')) {
+        _wenigerWiederbeleben[1 - k.seite] = true;
+      } else if (p.startsWith('cheat_death') || p.startsWith('revive_chance')) {
+        k.fx.add(SimEffekt('selfrev', p.startsWith('cheat_death') ? 0.05 : 0.5, 999, true, nd: true));
+      }
+    }
+  }
+
+  final _wenigerWiederbeleben = [false, false];
 
   void _log(String t) {
     if (mitLog) logbuch.add('$runde: $t');
@@ -333,6 +355,12 @@ class Kampf {
     z.hp -= menge;
     final gesamt = ab + menge;
     if (quelle != null) quelle.schadenGemacht += gesamt;
+    if (art != 'dot' && z.passive.contains('mana_on_damage_received')) z.mana = math.min(1.0, z.mana + 0.02);
+    if (z.hp > 0 && z.hp < z.maxhp * 0.3 && z.passive.contains('heal_mana_on_low_health_once') && !z.fx.any((e) => e.k == 'lowhp')) {
+      z.fx.add(SimEffekt('lowhp', 0, 999, true, nd: true));
+      z.hp += z.maxhp * 0.15;
+      z.mana = math.min(1.0, z.mana + 0.15);
+    }
     if (z.hp <= 0) {
       _tod(z);
     } else if (art != 'dot' && z.klasse == 'paladin' && r.nextDouble() < z.talentChance) {
@@ -485,6 +513,12 @@ class Kampf {
       }
     }
     k.fx.removeWhere((e) => e.k == 'spdmg' && e.x == 'einmal');
+    // Familien-Passiv „… chance: deals 70% damage to all enemies …“
+    if (k.passive.any((p) => p.contains('extra_special_damage')) && r.nextDouble() < 0.5) {
+      for (final g in _gegner(k)) {
+        _trefferSpezial(k, g, 0.7, false, const {}, null);
+      }
+    }
     _wiederbeleben(k);
   }
 
@@ -623,7 +657,7 @@ class Kampf {
         if (f.lebt) continue;
         if (r.nextDouble() < _d(s, 'ch', 1)) {
           f.lebt = true;
-          f.hp = f.maxhp * _d(s, 'v') * math.pow(0.5, f.wiederbelebt);
+          f.hp = f.maxhp * _d(s, 'v') * math.pow(0.5, f.wiederbelebt) * (_wenigerWiederbeleben[f.seite] ? 0.2 : 1);
           f.wiederbelebt++;
           _log('${_wer(f)} wird von ${_wer(k)} wiederbelebt');
         }

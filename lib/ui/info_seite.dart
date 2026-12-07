@@ -99,11 +99,13 @@ class InfoSeite extends StatelessWidget {
               'Jede Spezialfähigkeit und jede Passive wurde in Effekte zerlegt (z. B. Bannen, Reinigen, Mana-Verlangsamung). '
                   'Eine Konter-Tabelle weiß, welcher Effekt welchen aushebelt. Der Team-Builder kombiniert daraus, '
                   'aus der Stärke, dem Mana-Tempo und dem Farbvorteil die besten Teams. Die Gewinnchance gegen ein '
-                  'Gegnerteam ist eine Schätzung – kein Kampfsimulator.',
+                  'Gegnerteam ist eine Schätzung. Der Kampfsimulator spielt dagegen hunderte Kämpfe Zug für Zug durch '
+                  '(Spielbrett, Schadensformel, Mana, Fähigkeiten aus dem Spieltext) und zeigt die Siegchance.',
               'Every special and passive skill was broken down into effects (e.g. dispel, cleanse, mana slow). '
                   'A counter table knows which effect negates which. The team builder combines this with power, '
                   'mana speed and color advantage into the best teams. The win chance against an enemy team is an '
-                  'estimate – not a battle simulator.',
+                  'estimate. The battle simulator instead plays hundreds of fights turn by turn '
+                  '(board, damage formula, mana, skills from the game text) and shows the win chance.',
             )),
           ]),
           Abschnitt(tx('Screenshot-Erkennung', 'Screenshot recognition'), icon: Icons.photo_camera, kinder: [

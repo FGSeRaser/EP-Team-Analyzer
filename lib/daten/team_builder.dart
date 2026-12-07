@@ -3,7 +3,7 @@
 //
 // Baut aus der eigenen Sammlung die besten 5er-Teams je Spielmodus und schätzt
 // gegen ein Gegnerteam die Gewinnchance. Die Chance ist eine SCHÄTZUNG aus
-// Stärke, Farbvorteil, Kontern und Grundbausteinen – kein Kampfsimulator.
+// Stärke, Farbvorteil, Kontern und Grundbausteinen (der echte Kampfsimulator liegt in lib/sim/).
 
 import 'dart:math' as math;
 

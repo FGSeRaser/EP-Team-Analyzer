@@ -11,6 +11,7 @@ import 'krieg_seite.dart';
 import 'meine_teams_seite.dart';
 import 'pull_seite.dart';
 import 'chat_tool_seite.dart';
+import 'duell_seite.dart';
 import 'gegner_seite.dart';
 import 'event_helfer_seite.dart';
 import 'held_analyse_seite.dart';
@@ -128,6 +129,13 @@ class TeamsBereich extends StatelessWidget {
           tx('Gegnerteam per Screenshot – Bauplan (Farben, nötige Konter, Ziele) und deine besten Konter-Teams.',
               'Enemy team by screenshot – build plan (colors, needed counters, targets) and your best counter teams.'),
           () => GegnerSeite(db: db),
+        ),
+        _Eintrag(
+          Icons.sports_kabaddi,
+          tx('Kampfsimulator', 'Battle simulator'),
+          tx('Dein Team gegen ein Gegnerteam: hunderte Kämpfe Zug für Zug durchgespielt – Siegchance, wer was leistet, Beispielkampf.',
+              'Your team vs an enemy team: hundreds of fights played turn by turn – win chance, who does what, example fight.'),
+          () => DuellSeite(db: db),
         ),
         _Eintrag(
           Icons.emoji_events,

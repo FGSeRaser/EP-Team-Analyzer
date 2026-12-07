@@ -1,0 +1,349 @@
+// E&P Team-Analyzer – Kampfsimulator: dein Team gegen ein Gegnerteam, viele Kämpfe durchgespielt
+// Autor: FGSeRaser – https://github.com/FGSeRaser
+
+import 'package:flutter/material.dart';
+
+import '../daten/datenbank.dart';
+import '../daten/gegner_stand.dart';
+import '../daten/sprache.dart';
+import '../daten/team_builder.dart';
+import '../sim/duell.dart';
+import '../sim/sim_aufbau.dart';
+import 'gegner_held_sheet.dart';
+import 'helden_liste.dart';
+import 'sammlung_scope.dart';
+import 'widgets.dart';
+
+class DuellSeite extends StatefulWidget {
+  final Datenbank db;
+  final List<Held?>? meins;
+  final List<Held?>? gegner;
+  final Map<int, GegnerStand>? gegnerStand;
+  final bool verteidigt;
+  const DuellSeite({super.key, required this.db, this.meins, this.gegner, this.gegnerStand, this.verteidigt = false});
+
+  @override
+  State<DuellSeite> createState() => _DuellSeiteState();
+}
+
+class _DuellSeiteState extends State<DuellSeite> {
+  late final List<Held?> _meins = List<Held?>.generate(5, (i) => i < (widget.meins?.length ?? 0) ? widget.meins![i] : null);
+  late final List<Held?> _gegner = List<Held?>.generate(5, (i) => i < (widget.gegner?.length ?? 0) ? widget.gegner![i] : null);
+  late final Map<int, GegnerStand> _stand = {...?widget.gegnerStand};
+
+  /// false: du greifst an (Raid/Krieg); true: dein Team verteidigt gegen das andere Team
+  late bool _meinTeamVerteidigt = widget.verteidigt;
+  int _kaempfe = 300;
+  bool _laeuft = false;
+  DuellErgebnis? _erg;
+  String? _fehler;
+
+  static List<String> get _pos => [
+        tx('Flanke', 'Flank'),
+        tx('Flügel', 'Wing'),
+        'Tank',
+        tx('Flügel', 'Wing'),
+        tx('Flanke', 'Flank'),
+      ];
+
+  Future<void> _waehle(bool mein, int i) async {
+    final h = await Navigator.push<Held>(
+      context,
+      MaterialPageRoute(
+          builder: (_) => HeldenListe(
+              db: widget.db,
+              auswahl: true,
+              nurMeineStart: mein,
+              titel: mein ? tx('Dein Held', 'Your hero') : tx('Gegner wählen', 'Pick enemy'))),
+    );
+    if (h == null) return;
+    setState(() {
+      (mein ? _meins : _gegner)[i] = h;
+      if (!mein) _stand.remove(i);
+      _erg = null;
+    });
+  }
+
+  Future<void> _gegnerBearbeiten(int i) async {
+    final h = _gegner[i];
+    if (h == null) return;
+    final erg = await gegnerBearbeiten(context, widget.db, h, _stand[i] ?? GegnerStand.standard(h));
+    if (erg == null || !mounted) return;
+    if (erg.wechseln) {
+      await _waehle(false, i);
+      return;
+    }
+    setState(() {
+      if (erg.held != null) _gegner[i] = erg.held;
+      if (erg.stand != null) _stand[i] = erg.stand!;
+      _erg = null;
+    });
+  }
+
+  Future<void> _rechnen() async {
+    final meine = _meins.whereType<Held>().toList();
+    final gegner = [
+      for (var i = 0; i < 5; i++)
+        if (_gegner[i] != null) (i, _gegner[i]!)
+    ];
+    if (meine.isEmpty || gegner.isEmpty) {
+      setState(() => _fehler = tx('Wähle auf beiden Seiten mindestens einen Helden.', 'Pick at least one hero on each side.'));
+      return;
+    }
+    setState(() {
+      _laeuft = true;
+      _fehler = null;
+    });
+    try {
+      final sammlung = SammlungScope.lesen(context);
+      final db = widget.db;
+      final eigen = eigeneEinheiten(db, sammlung, meine, modus: _meinTeamVerteidigt ? Modus.verteidigung : Modus.angriff);
+      final fremd = [for (final g in gegner) gegnerEinheit(db, g.$2, _stand[g.$1])];
+      final famEigen = familienWerte(db, meine);
+      final famFremd = familienWerte(db, gegner.map((g) => g.$2).toList());
+      final erg = _meinTeamVerteidigt
+          ? await duellRechnen(fremd, eigen, kaempfe: _kaempfe, famA: famFremd, famV: famEigen)
+          : await duellRechnen(eigen, fremd, kaempfe: _kaempfe, famA: famEigen, famV: famFremd);
+      if (mounted) setState(() => _erg = erg);
+    } catch (e) {
+      if (mounted) setState(() => _fehler = tx('Simulation fehlgeschlagen: $e', 'Simulation failed: $e'));
+    }
+    if (mounted) setState(() => _laeuft = false);
+  }
+
+  Widget _reihe(bool mein) {
+    final liste = mein ? _meins : _gegner;
+    final t = Theme.of(context);
+    return Row(children: [
+      for (var i = 0; i < 5; i++)
+        Expanded(
+          child: InkWell(
+            onTap: () => liste[i] == null || mein ? _waehle(mein, i) : _gegnerBearbeiten(i),
+            onLongPress: liste[i] == null
+                ? null
+                : () => setState(() {
+                      liste[i] = null;
+                      if (!mein) _stand.remove(i);
+                      _erg = null;
+                    }),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 4),
+              child: Column(children: [
+                if (liste[i] != null)
+                  HeldBild(liste[i]!, groesse: 52)
+                else
+                  Container(
+                    width: 52,
+                    height: 52,
+                    decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(9), border: Border.all(color: t.colorScheme.outline)),
+                    child: const Icon(Icons.add),
+                  ),
+                const SizedBox(height: 4),
+                Text(liste[i]?.nameL ?? _pos[i],
+                    maxLines: 1, overflow: TextOverflow.ellipsis, style: t.textTheme.labelSmall, textAlign: TextAlign.center),
+                if (!mein && liste[i] != null)
+                  Text(_stand[i] == null ? tx('Standard', 'default') : '+${_stand[i]!.talent}',
+                      style: t.textTheme.labelSmall?.copyWith(color: t.colorScheme.primary)),
+              ]),
+            ),
+          ),
+        ),
+    ]);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context);
+    final erg = _erg;
+    return Scaffold(
+      appBar: AppBar(title: Text(tx('Kampfsimulator', 'Battle simulator'))),
+      body: ListView(
+        padding: const EdgeInsets.only(bottom: 32),
+        children: [
+          Abschnitt(
+            _meinTeamVerteidigt ? tx('Angreifer', 'Attacker') : tx('Dein Team (greift an)', 'Your team (attacks)'),
+            icon: Icons.shield_moon,
+            kinder: [
+              _meinTeamVerteidigt ? _reihe(false) : _reihe(true),
+              const SizedBox(height: 6),
+              Text(
+                  _meinTeamVerteidigt
+                      ? tx('Antippen: Held wählen bzw. Ausbau einstellen · gedrückt halten: entfernen',
+                          'Tap: pick hero or set build · long press: remove')
+                      : tx('Antippen: Held wählen · gedrückt halten: entfernen. Werte, Embleme und Truppen kommen aus deiner Sammlung.',
+                          'Tap: pick hero · long press: remove. Stats, emblems and troops come from your collection.'),
+                  style: t.textTheme.bodySmall),
+            ],
+          ),
+          Abschnitt(
+            _meinTeamVerteidigt ? tx('Dein Team (verteidigt)', 'Your team (defends)') : tx('Gegner (Verteidigung)', 'Enemy (defense)'),
+            icon: Icons.castle,
+            kinder: [
+              _meinTeamVerteidigt ? _reihe(true) : _reihe(false),
+              const SizedBox(height: 6),
+              Text(
+                  tx('Aufstellung von links nach rechts: Flanke, Flügel, Tank, Flügel, Flanke. Beim Gegner Antippen = Level, Limit Break und Embleme einstellen.',
+                      'Formation left to right: flank, wing, tank, wing, flank. Tap an enemy to set level, limit break and emblems.'),
+                  style: t.textTheme.bodySmall),
+            ],
+          ),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                value: _meinTeamVerteidigt,
+                onChanged: (v) => setState(() {
+                  _meinTeamVerteidigt = v;
+                  _erg = null;
+                }),
+                title: Text(tx('Mein Team verteidigt', 'My team defends')),
+                subtitle: Text(tx('Testet deine Verteidigung: das andere Team greift an.',
+                    'Tests your defense: the other team attacks.')),
+              ),
+              Row(children: [
+                Text(tx('Kämpfe:', 'Fights:')),
+                const SizedBox(width: 8),
+                for (final n in const [100, 300, 1000])
+                  Padding(
+                    padding: const EdgeInsets.only(right: 6),
+                    child: ChoiceChip(
+                      label: Text('$n'),
+                      selected: _kaempfe == n,
+                      onSelected: (_) => setState(() => _kaempfe = n),
+                    ),
+                  ),
+              ]),
+              const SizedBox(height: 8),
+              SizedBox(
+                width: double.infinity,
+                child: FilledButton.icon(
+                  onPressed: _laeuft ? null : _rechnen,
+                  icon: _laeuft
+                      ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+                      : const Icon(Icons.play_arrow),
+                  label: Text(_laeuft ? tx('Kämpfe laufen …', 'Fighting …') : tx('Kampf simulieren', 'Simulate battle')),
+                ),
+              ),
+              if (_fehler != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: Text(_fehler!, style: TextStyle(color: t.colorScheme.error)),
+                ),
+            ]),
+          ),
+          if (erg != null) ..._ergebnis(erg),
+          Padding(
+            padding: const EdgeInsets.all(16),
+            child: Text(
+              tx('So rechnet der Simulator: Er spielt jeden Kampf Zug für Zug durch – echtes 7×5-Spielbrett mit Kaskaden, '
+                      'Steinschaden nach der von der Community gemessenen Formel, Farbvorteil, Mana je Tempo, Truppen, '
+                      'Embleme samt Klassen-Talent, Familienbonus, Fähigkeiten aus dem Spieltext (Schaden, Buffs, Leiden, '
+                      'Bannen, Reinigen, Spott, Gegenangriff, Wiederbeleben, Diener …). Der Angreifer spielt wie ein guter Spieler, '
+                      'die Verteidigung wie die Spiel-KI (zündet sofort, von links nach rechts). Die geheimen Spielformeln '
+                      'sind nur angenähert – die Siegchance ist deshalb eine gute Einschätzung, kein Versprechen.',
+                  'How the simulator works: it plays every fight turn by turn – a real 7×5 board with cascades, '
+                      'tile damage using the community-measured formula, color advantage, mana by speed, troops, emblems '
+                      'incl. class talent, family bonus, skills from the game text (damage, buffs, ailments, dispel, cleanse, '
+                      'taunt, counterattack, revive, minions …). The attacker plays like a good player, the defense like the '
+                      'game AI (fires at once, left to right). The hidden game formulas are approximated – the win chance '
+                      'is a good estimate, not a promise.'),
+              style: t.textTheme.bodySmall,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  List<Widget> _ergebnis(DuellErgebnis erg) {
+    final t = Theme.of(context);
+    final meineSeite = _meinTeamVerteidigt ? erg.verteidiger : erg.angreifer;
+    final andere = _meinTeamVerteidigt ? erg.angreifer : erg.verteidiger;
+    final chance = ((_meinTeamVerteidigt ? 1 - erg.siegChance : erg.siegChance) * 100).round();
+    final farbe = chance >= 70
+        ? Colors.green
+        : chance >= 45
+            ? Colors.orange
+            : Colors.red;
+    Widget tabelle(String titel, List<DuellHeld> l) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(titel, style: t.textTheme.titleSmall),
+          const SizedBox(height: 4),
+          Table(
+            columnWidths: const {0: FlexColumnWidth(2.2), 1: FlexColumnWidth(1.2), 2: FlexColumnWidth(1.2), 3: FlexColumnWidth(1.1), 4: FlexColumnWidth(1)},
+            children: [
+              TableRow(children: [
+                for (final k in [tx('Held', 'Hero'), tx('Schaden', 'Damage'), tx('Heilung', 'Healing'), tx('Lebt', 'Alive'), tx('Zündet', 'Fires')])
+                  Text(k, style: t.textTheme.labelSmall),
+              ]),
+              for (final h in l)
+                TableRow(children: [
+                  Text(h.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: t.textTheme.bodySmall),
+                  Text(h.schaden.round().toString(), style: t.textTheme.bodySmall),
+                  Text(h.heilung.round().toString(), style: t.textTheme.bodySmall),
+                  Text('${(h.ueberlebt * 100).round()} %', style: t.textTheme.bodySmall),
+                  Text(h.zuendungen.toStringAsFixed(1), style: t.textTheme.bodySmall),
+                ]),
+            ],
+          ),
+        ]);
+    return [
+      Card(
+        margin: const EdgeInsets.fromLTRB(12, 12, 12, 6),
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Row(children: [
+              Expanded(
+                child: Text(_meinTeamVerteidigt ? tx('Deine Verteidigung hält', 'Your defense holds') : tx('Deine Siegchance', 'Your win chance'),
+                    style: t.textTheme.titleMedium),
+              ),
+              Text('$chance %', style: t.textTheme.headlineMedium?.copyWith(color: farbe, fontWeight: FontWeight.bold)),
+            ]),
+            const SizedBox(height: 4),
+            Text(
+                tx('${erg.kaempfe} Kämpfe · im Schnitt ${erg.runden.toStringAsFixed(1)} Züge · '
+                        'Fähigkeiten zu ${(erg.abdeckung * 100).round()} % verstanden',
+                    '${erg.kaempfe} fights · ${erg.runden.toStringAsFixed(1)} turns on average · '
+                        'skills ${(erg.abdeckung * 100).round()} % understood'),
+                style: t.textTheme.bodySmall),
+            const SizedBox(height: 12),
+            tabelle(tx('Dein Team (Schnitt je Kampf)', 'Your team (average per fight)'), meineSeite),
+            const SizedBox(height: 12),
+            tabelle(tx('Gegner', 'Enemy'), andere),
+          ]),
+        ),
+      ),
+      Card(
+        margin: const EdgeInsets.fromLTRB(12, 6, 12, 6),
+        child: ExpansionTile(
+          leading: const Icon(Icons.receipt_long),
+          title: Text(tx('Beispielkampf ansehen', 'Show an example fight')),
+          subtitle: Text(erg.beispielGewonnen ? tx('Angreifer gewinnt', 'Attacker wins') : tx('Verteidigung gewinnt', 'Defense wins')),
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                for (final z in erg.protokoll.take(200))
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 1),
+                    child: Text(tx('Zug ', 'Turn ') + z, style: t.textTheme.bodySmall),
+                  ),
+              ]),
+            ),
+          ],
+        ),
+      ),
+    ];
+  }
+}
+
+/// Kurzer Einstieg von anderen Seiten (z. B. Konter-Team gegen gescannten Gegner)
+Future<void> duellOeffnen(BuildContext context, Datenbank db,
+        {List<Held?>? meins, List<Held?>? gegner, Map<int, GegnerStand>? gegnerStand, bool verteidigt = false}) =>
+    Navigator.push(
+        context,
+        MaterialPageRoute(
+            builder: (_) =>
+                DuellSeite(db: db, meins: meins, gegner: gegner, gegnerStand: gegnerStand, verteidigt: verteidigt)));

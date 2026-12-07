@@ -17,6 +17,7 @@ import '../erkennung/screenshot.dart';
 import '../overlay/auto_scan.dart';
 import '../overlay/overlay_steuerung.dart';
 import '../overlay/scan_foto.dart';
+import 'duell_seite.dart';
 import 'gegner_held_sheet.dart';
 import 'held_detail.dart';
 import 'helden_liste.dart';
@@ -410,16 +411,17 @@ class _GegnerSeiteState extends State<GegnerSeite> {
                 db: widget.db,
                 v: erg[i],
                 titel: i < _titel.length ? _titel[i] : tx('Alternative $i', 'Alternative $i'),
+                onSimulieren: () => duellOeffnen(context, widget.db, meins: erg[i].helden, gegner: _gegner, gegnerStand: _stand),
               ),
           if (erg != null && erg.isNotEmpty)
             Padding(
               padding: const EdgeInsets.all(16),
               child: Text(
                 tx('Die Prozentzahl ist eine Schätzung aus Stärke, Farbvorteil (vor allem gegen den Tank), '
-                        'Kontern gegen die Effekte des Gegners und Heilung – kein Kampfsimulator. '
+                        'Kontern gegen die Effekte des Gegners und Heilung. Für eine echte Durchrechnung tippe „Kampf simulieren“. '
                         'Glück beim Steinefallen und Truppen/Embleme des Gegners kann die App nicht kennen.',
                     'The percentage is an estimate from power, color advantage (especially vs the tank), '
-                        'counters to the enemy effects and healing – not a battle simulator. '
+                        'counters to the enemy effects and healing. For a real playthrough tap "Simulate battle". '
                         'Tile luck and the enemy troops/emblems are unknown to the app.'),
                 style: t.textTheme.bodySmall,
               ),

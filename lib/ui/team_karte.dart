@@ -10,6 +10,7 @@ import '../daten/truppen.dart';
 import '../daten/truppen_besitz.dart';
 import 'held_detail.dart';
 import 'team_check.dart';
+import 'duell_seite.dart';
 import 'widgets.dart';
 
 Color chancenFarbe(int c) => c >= 65
@@ -28,7 +29,11 @@ class TeamKarte extends StatelessWidget {
 
   /// Wofür das Team gebaut wurde (Vorschlag beim Speichern)
   final Modus? modus;
-  const TeamKarte({super.key, required this.db, required this.v, required this.titel, this.positionen = false, this.modus});
+
+  /// Kampfsimulator öffnen (Standard: dieses Team als Angreifer, Gegner frei wählbar)
+  final VoidCallback? onSimulieren;
+  const TeamKarte(
+      {super.key, required this.db, required this.v, required this.titel, this.positionen = false, this.modus, this.onSimulieren});
 
   static List<String> get _pos => [
         tx('Flanke', 'Flank'),
@@ -57,6 +62,12 @@ class TeamKarte extends StatelessWidget {
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Row(children: [
             Expanded(child: Text(titel, style: t.textTheme.titleMedium)),
+            IconButton(
+              tooltip: tx('Kampf simulieren', 'Simulate battle'),
+              icon: const Icon(Icons.sports_kabaddi),
+              onPressed: onSimulieren ??
+                  () => duellOeffnen(context, db, meins: v.helden, verteidigt: modus == Modus.verteidigung),
+            ),
             if (v.chance != null)
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
