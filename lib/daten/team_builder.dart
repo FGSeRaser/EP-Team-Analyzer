@@ -11,6 +11,7 @@ import 'analyse.dart';
 import 'datenbank.dart';
 import 'konter.dart';
 import 'sprache.dart';
+import 'talente.dart';
 import 'titan.dart';
 import 'truppen.dart';
 import 'truppen_besitz.dart';
@@ -99,9 +100,38 @@ class TeamBuilder {
   /// Ohne Angabe: Max-Werte, auf die bekannte Stärke umgerechnet.
   final Map<String, Stand> werteVon;
 
+  /// Talentpunkte (Embleme) je Held-ID, 0..25 – schaltet das Klassen-Talent frei
+  final Map<String, int> talentVon;
+
+  /// Was bringt das Klassen-Talent dieses Helden in diesem Modus? (Chance × Nutzen)
+  double talentNutzen(Held h, Modus m) {
+    final p = talentVon[h.id] ?? 0;
+    final kt = KlassenTalent.alle[h.klasseKey];
+    if (kt == null || p <= 0) return 0;
+    final w = switch (m) { Modus.verteidigung => 0, Modus.titan => 2, _ => 1 };
+    // Gewicht je Klasse: [Verteidigung, Angriff/Krieg, Titan]
+    const g = <String, List<double>>{
+      'fighter': [0.10, 0.06, 0.03],
+      'rogue': [0.12, 0.06, 0.01],
+      'paladin': [0.08, 0.04, 0.03],
+      'monk': [0.08, 0.06, 0.04],
+      'cleric': [0.06, 0.05, 0.02],
+      'druid': [0.04, 0.03, 0.04],
+      'barbarian': [0.05, 0.06, 0.09],
+      'sorcerer': [0.05, 0.06, 0.0],
+      'ranger': [0.03, 0.08, 0.04],
+      'wizard': [0.04, 0.07, 0.07],
+    };
+    var nutzen = kt.chance(p) * (g[h.klasseKey]?[w] ?? 0.04);
+    // Der Tank wird am meisten getroffen – Beschützen/Ausweichen/Wiederbeleben zählen dort mehr
+    if (m == Modus.verteidigung && hauptRolle(h) == 'tank' && const ['paladin', 'rogue', 'fighter'].contains(h.klasseKey)) nutzen *= 1.5;
+    return nutzen;
+  }
+
   TeamBuilder(this.a,
       {this.kraftVon = const {},
       this.werteVon = const {},
+      this.talentVon = const {},
       this.farbMuster,
       this.farbWunsch = const [],
       this.gegnerKraft = const {},
@@ -923,6 +953,31 @@ class TeamBuilder {
     final ausweichen = mit(const ['dodge']);
     if (ausweichen.isNotEmpty && heilerAlle.isNotEmpty && vert) {
       kombo(0.015, '${ausweichen.first.nameL} lässt Treffer ins Leere laufen, Heilung füllt den Rest auf', '${ausweichen.first.nameL} dodges hits, healing covers the rest');
+    }
+    // 20) Klassen-Talente (Embleme): Wiederbeleben, Ausweichen, Manaschild, Wunde …
+    final mitTalent = [
+      for (final h in t)
+        if ((talentVon[h.id] ?? 0) > 0 && KlassenTalent.alle[h.klasseKey] != null)
+          (h, KlassenTalent.alle[h.klasseKey]!, KlassenTalent.alle[h.klasseKey]!.chance(talentVon[h.id]!)),
+    ]..sort((a, b) => b.$3.compareTo(a.$3));
+    if (mitTalent.isNotEmpty) {
+      wert += t.fold(0.0, (s, h) => s + talentNutzen(h, m));
+      gut.add(tx(
+          'Klassen-Talente: ${mitTalent.take(4).map((x) => '${x.$1.nameL} ${x.$2.anzeige} ${(x.$3 * 100).round()} %').join(', ')}',
+          'Class talents: ${mitTalent.take(4).map((x) => '${x.$1.nameL} ${x.$2.anzeige} ${(x.$3 * 100).round()}%').join(', ')}'));
+      // Barbaren-Wunde (Blutung) + Blutungs-Markierung eines anderen Helden
+      final markierer = t.where((h) => h.effekte.contains('dot_bleed') && h.effekte.contains('dmg_taken_up')).toList();
+      final wunde = mitTalent.where((x) => x.$1.klasseKey == 'barbarian' && !markierer.contains(x.$1)).toList();
+      if (markierer.isNotEmpty && wunde.isNotEmpty && m != Modus.verteidigung) {
+        kombo(0.015, 'Barbaren-Talent „Wunde“ von ${wunde.first.$1.nameL} legt zusätzliche Blutungen – die Markierung von ${markierer.first.nameL} stapelt schneller',
+            'Barbarian talent "Wound" of ${wunde.first.$1.nameL} adds extra bleeds – ${markierer.first.nameL}\'s mark stacks faster');
+      }
+      // Schurken-Ausweichen auf dem Spott-Tank
+      final spottSchurke = mitTalent.where((x) => x.$1.klasseKey == 'rogue' && x.$1.effekte.contains('taunt')).toList();
+      if (spottSchurke.isNotEmpty) {
+        kombo(0.015, '${spottSchurke.first.$1.nameL} zieht mit Spott die Spezialfähigkeiten auf sich und weicht ${(spottSchurke.first.$3 * 100).round()} % davon aus',
+            '${spottSchurke.first.$1.nameL} taunts the specials and dodges ${(spottSchurke.first.$3 * 100).round()}% of them');
+      }
     }
     return (wert: wert, gut: gut, schlecht: schlecht);
   }

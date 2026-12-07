@@ -83,7 +83,7 @@ class _EventHelferSeiteState extends State<EventHelferSeite> {
     };
     final b = TeamBuilder(Analyse(widget.db),
         kraftVon: p.kraft,
-        werteVon: p.werte,
+        werteVon: p.werte, talentVon: p.talent,
         truppenInventar: p.truppen,
         farbMuster: muster,
         gegnerFarbe: _gegnerFarbe);

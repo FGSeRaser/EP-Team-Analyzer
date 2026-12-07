@@ -21,7 +21,7 @@ import 'team_karte.dart';
 import 'widgets.dart';
 
 /// Eigene Helden + ihre Stärke (Spiel-Stärke, sonst berechnet)
-({List<Held> pool, Map<String, int> kraft, Map<String, Stand> werte, List<EigeneTruppe> truppen}) eigenerPool(
+({List<Held> pool, Map<String, int> kraft, Map<String, Stand> werte, List<EigeneTruppe> truppen, Map<String, int> talent}) eigenerPool(
         BuildContext context, Datenbank db) =>
     poolAusSammlung(SammlungScope.lesen(context), db);
 
@@ -81,7 +81,7 @@ class _TeamBuilderSeiteState extends State<TeamBuilderSeite> {
     final b = TeamBuilder(
       Analyse(widget.db),
       kraftVon: p.kraft,
-      werteVon: p.werte,
+      werteVon: p.werte, talentVon: p.talent,
       farbMuster: _farbMuster,
       farbWunsch: _farbWunsch,
       truppenInventar: p.truppen,
@@ -96,7 +96,7 @@ class _TeamBuilderSeiteState extends State<TeamBuilderSeite> {
     if (erg.isEmpty && wuerfeln) {
       _gezeigt.clear();
       final b2 = TeamBuilder(Analyse(widget.db),
-          kraftVon: p.kraft, werteVon: p.werte,
+          kraftVon: p.kraft, werteVon: p.werte, talentVon: p.talent,
       farbMuster: _farbMuster,
       farbWunsch: _farbWunsch, truppenInventar: p.truppen, zufall: math.Random(), titan: _modus == Modus.titan ? _titan : null);
       erg = _modus == Modus.krieg ? b2.krieg(pool) : b2.baue(pool, _modus, titanFarbe: _modus == Modus.titan ? _titan.farbe : null);

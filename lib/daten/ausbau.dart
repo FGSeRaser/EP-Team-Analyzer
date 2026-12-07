@@ -16,11 +16,12 @@ import 'truppen_besitz.dart';
 import 'werte.dart';
 
 /// Eigene Helden mit echter Stärke und echten Werten (Level, LB, Kostüme)
-({List<Held> pool, Map<String, int> kraft, Map<String, Stand> werte, List<EigeneTruppe> truppen}) poolAusSammlung(
-    Sammlung sammlung, Datenbank db) {
+({List<Held> pool, Map<String, int> kraft, Map<String, Stand> werte, List<EigeneTruppe> truppen, Map<String, int> talent})
+    poolAusSammlung(Sammlung sammlung, Datenbank db) {
   final pool = <Held>[];
   final kraft = <String, int>{};
   final werte = <String, Stand>{};
+  final talent = <String, int>{};
   for (final e in sammlung.mitHelden(db)) {
     if (e.key.kommend) continue;
     pool.add(e.key);
@@ -28,9 +29,13 @@ import 'werte.dart';
     kraft[e.key.id] = k;
     // Leben/Verteidigung/Angriff aus Level, Limit Break und Kostümen;
     // weicht die Spiel-Stärke ab (Embleme), anteilig hochrechnen
-    werte[e.key.id] = _skaliert(sammlung.werte(db, e.key, e.value), k);
+    // Ohne Spiel-Stärke fehlen sonst die Emblem-Werte (mit Spiel-Stärke stecken sie schon drin)
+    var st = sammlung.werte(db, e.key, e.value);
+    if (e.value.staerke == null) st = mitTalentWerten(e.key, e.value.talent, st);
+    werte[e.key.id] = _skaliert(st, k);
+    if (e.value.talent > 0) talent[e.key.id] = e.value.talent;
   }
-  return (pool: pool, kraft: kraft, werte: werte, truppen: sammlung.truppen);
+  return (pool: pool, kraft: kraft, werte: werte, truppen: sammlung.truppen, talent: talent);
 }
 
 Stand _skaliert(Stand st, int kraft) {
@@ -94,7 +99,7 @@ class AusbauPlaner {
   AusbauPlan berechnen() {
     final p = poolAusSammlung(s, db);
     final a = Analyse(db);
-    final b0 = TeamBuilder(a, kraftVon: p.kraft, werteVon: p.werte);
+    final b0 = TeamBuilder(a, kraftVon: p.kraft, werteVon: p.werte, talentVon: p.talent);
     final beste = <Modus, List<Held>>{};
     if (p.pool.length >= 5) {
       for (final m in _modi) {
@@ -140,7 +145,7 @@ class AusbauPlaner {
       final kraftZiel = (rechnerZiel.kraft * f).round();
       final werteZiel = _skaliert(rechnerZiel, kraftZiel);
 
-      final b1 = TeamBuilder(a, kraftVon: {...p.kraft, h.id: kraftZiel}, werteVon: {...p.werte, h.id: werteZiel})
+      final b1 = TeamBuilder(a, kraftVon: {...p.kraft, h.id: kraftZiel}, werteVon: {...p.werte, h.id: werteZiel}, talentVon: p.talent)
         ..bezugsStaerke = spitze;
 
       final gruende = <String>[];
@@ -250,7 +255,7 @@ class EmblemPlaner {
   /// Klassenname -> Helden in der Reihenfolge, in der sie Embleme bekommen sollten
   Map<String, List<EmblemVorschlag>> berechnen() {
     final p = poolAusSammlung(s, db);
-    final b = TeamBuilder(Analyse(db), kraftVon: p.kraft, werteVon: p.werte);
+    final b = TeamBuilder(Analyse(db), kraftVon: p.kraft, werteVon: p.werte, talentVon: p.talent);
     final beste = <Modus, List<Held>>{};
     if (p.pool.length >= 5) {
       for (final m in const [Modus.verteidigung, Modus.angriff]) {

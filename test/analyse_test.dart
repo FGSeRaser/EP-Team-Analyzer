@@ -384,6 +384,22 @@ Mi/Do	02.12.26	03.12.26		War mode: Rush
     expect(b.harmonie(t, Modus.verteidigung).gruende.any((g) => g.contains('Heiler')), isFalse);
   });
 
+  test('Klassen-Talente: Embleme zählen (Werte + Talent-Fähigkeit)', () {
+    TalentRaster.fuerTests = TalentRaster.ausJson(File('assets/data/talente.json').readAsStringSync());
+    Held h(String n) => db.helden.firstWhere((x) => (x.name == n || x.nameEn == n) && x.kostuemVon == null && !x.kommend);
+    final daemon = h('Daemon'); // Kämpfer
+    expect(KlassenTalent.alle['fighter']!.chance(20), closeTo(0.30, 0.001));
+    expect(KlassenTalent.alle['fighter']!.chance(3), closeTo(0.06, 0.001));
+    final basis = Stand(daemon.angriff, daemon.verteidigung, daemon.leben, daemon.kraft);
+    final mit = mitTalentWerten(daemon, 20, basis);
+    expect(mit.angriff + mit.verteidigung + mit.leben, greaterThan(basis.angriff + basis.verteidigung + basis.leben + 100));
+    final t = [daemon, h('Cleopatra'), h('Shaw'), h('Zarga'), h('Lazara')];
+    final ohne = TeamBuilder(Analyse(db)).zusammenspiel(t, Modus.verteidigung);
+    final mitT = TeamBuilder(Analyse(db), talentVon: {for (final x in t) x.id: 20}).zusammenspiel(t, Modus.verteidigung);
+    expect(mitT.wert, greaterThan(ohne.wert));
+    expect(mitT.gut.any((g) => g.contains('Klassen-Talente') && g.contains('Daemon')), isTrue, reason: mitT.gut.join('\n'));
+  });
+
   test('Truppen: legendäre Truppe passt zur Klasse', () {
     final w = truppenVon(db);
     expect(w.legendaer.length, 20);

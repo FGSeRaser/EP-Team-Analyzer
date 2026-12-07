@@ -181,7 +181,7 @@ class _GegnerSeiteState extends State<GegnerSeite> {
         if (_gegner[e.key] != null) _gegner[e.key]!.id: e.value.kraft(widget.db, _gegner[e.key]!),
     };
     final b = TeamBuilder(Analyse(widget.db),
-        kraftVon: p.kraft, werteVon: p.werte, gegnerKraft: gegnerKraft, truppenInventar: p.truppen, konter: plan);
+        kraftVon: p.kraft, werteVon: p.werte, talentVon: p.talent, gegnerKraft: gegnerKraft, truppenInventar: p.truppen, konter: plan);
     if (!_nurBrauchbare) return (pool: p.pool, b: b, ausgelassen: 0);
     final gut = p.pool.where((h) => b.wirkung(h, Modus.angriff) >= _brauchbarAb).toList();
     if (gut.length >= 8) return (pool: gut, b: b, ausgelassen: p.pool.length - gut.length);
@@ -216,7 +216,7 @@ class _GegnerSeiteState extends State<GegnerSeite> {
     };
     TeamBuilder neu({List<int>? muster, List<String?> wunsch = const []}) => TeamBuilder(Analyse(widget.db),
         kraftVon: p.kraft,
-        werteVon: p.werte,
+        werteVon: p.werte, talentVon: p.talent,
         gegnerKraft: gegnerKraft,
         truppenInventar: p.truppen,
         konter: plan,

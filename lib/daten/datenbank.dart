@@ -8,6 +8,7 @@ import 'package:flutter/foundation.dart';
 import 'live_daten.dart';
 
 import 'sprache.dart';
+import 'talente.dart';
 
 class Effekt {
   final String key;
@@ -297,7 +298,12 @@ class Datenbank {
 
   static Future<Datenbank> laden() async {
     final text = await LiveDaten.text('helden.json');
-    return compute(_parsen, text);
+    final db = await compute(_parsen, text);
+    // Talent-Raster gleich mitladen – der Team-Builder braucht es für die Emblem-Werte
+    try {
+      await TalentRaster.laden();
+    } catch (_) {}
+    return db;
   }
 
   String effektName(String key) => effekte[key]?.label ?? key;

@@ -65,6 +65,41 @@ class TalentRaster {
     return out;
   }
 
+  /// Schon geladenes Raster (null, solange noch nicht geladen)
+  static Map<String, TalentRaster>? get geladen => _cache;
+  static set fuerTests(Map<String, TalentRaster> r) => _cache = r;
+
+  /// Werte-Plus durch Embleme bei [punkte] Talentpunkten. Welche Seite einer Gabelung
+  /// gewählt wurde, weiß die App nicht – dort zählt der Mittelwert beider Seiten.
+  ({int a, int d, int h}) plus(int punkte, Stand basis) {
+    double a = 0, d = 0, h = 0;
+    void nimm(TalentKnoten k, double f) {
+      if (k.nr > punkte) return;
+      double v(int b) => k.prozent ? b * k.wert / 100 : k.wert.toDouble();
+      switch (k.typ) {
+        case 'atk':
+          a += f * v(basis.angriff);
+        case 'def':
+          d += f * v(basis.verteidigung);
+        case 'hp':
+          h += f * v(basis.leben);
+      }
+    }
+
+    for (final k in pflicht) {
+      nimm(k, 1);
+    }
+    for (final g in gabeln) {
+      for (final k in g.links) {
+        nimm(k, 0.5);
+      }
+      for (final k in g.rechts) {
+        nimm(k, 0.5);
+      }
+    }
+    return (a: a.round(), d: d.round(), h: h.round());
+  }
+
   static bool _hook = false;
   static Future<Map<String, TalentRaster>> laden() async {
     if (!_hook) {
@@ -73,6 +108,49 @@ class TalentRaster {
     }
     return _cache ??= ausJson(await LiveDaten.text('talente.json'));
   }
+}
+
+/// Werte eines Helden inklusive Emblem-Werten (Angriff/Verteidigung/Leben aus dem Talent-Raster).
+/// Die Stärke bleibt, wie sie ist.
+Stand mitTalentWerten(Held h, int punkte, Stand st) {
+  final r = TalentRaster.geladen?[h.klasseKey];
+  if (r == null || punkte <= 0) return st;
+  final p = r.plus(punkte, st);
+  return Stand(st.angriff + p.a, st.verteidigung + p.d, st.leben + p.h, st.kraft);
+}
+
+/// Das Klassen-Talent (Talent-Fähigkeit), das mit den Emblemen freigeschaltet wird.
+/// Die Chance steigt mit jeder Talent-Stufe (Knoten 1, 4, 7, 12, 15) – voll geskillt 5×.
+class KlassenTalent {
+  final String name, nameEn, text, textEn;
+  final double basis; // Chance je Stufe
+  const KlassenTalent(this.name, this.nameEn, this.basis, this.text, this.textEn);
+
+  static int stufen(int punkte) => const [1, 4, 7, 12, 15].where((n) => n <= punkte).length;
+  double chance(int punkte) => basis * stufen(punkte);
+  String get anzeige => tx(name, nameEn);
+  String get erklaerung => tx(text, textEn);
+
+  static const alle = <String, KlassenTalent>{
+    'barbarian': KlassenTalent('Wunde', 'Wound', 0.06, 'Normaler Angriff verursacht eine Blutung (60 % Schaden über 5 Züge)',
+        'Normal attack causes bleeding (60% damage over 5 turns)'),
+    'cleric': KlassenTalent('Manaschild', 'Manashield', 0.07, 'Widersteht Mana-Effekten und Spezial-Blockaden',
+        'Resists mana effects and special blocking'),
+    'druid': KlassenTalent('Begleiter', 'Companion', 0.03, 'Beschwört nach Schaden einen Dornen-Diener', 'Summons a thorn minion after taking damage'),
+    'fighter': KlassenTalent('Wiederbeleben', 'Revive', 0.06, 'Steht nach einem tödlichen Treffer mit 1 Leben wieder auf',
+        'Revives with 1 HP after a fatal hit'),
+    'monk': KlassenTalent('Widerstehen', 'Resist', 0.06, 'Widersteht Leiden', 'Resists status ailments'),
+    'paladin': KlassenTalent('Beschützen', 'Protect', 0.05, 'Bekommt nach Schaden +25 % Verteidigung für 2 Züge',
+        'Gets +25% defense for 2 turns after taking damage'),
+    'ranger': KlassenTalent('Durchbohren', 'Pierce', 0.05, 'Umgeht Verteidigungs-Buffs und Gegenangriffe',
+        'Bypasses defensive buffs and counterattacks'),
+    'rogue': KlassenTalent('Ausweichen', 'Evade', 0.04, 'Weicht dem Schaden gegnerischer Spezialfähigkeiten aus',
+        'Dodges damage from enemy special skills'),
+    'sorcerer': KlassenTalent('Verzögern', 'Delay', 0.03, 'Normaler Angriff senkt die Mana-Erzeugung des Gegners um 50 %',
+        'Normal attack lowers enemy mana generation by 50%'),
+    'wizard': KlassenTalent('Verhexen', 'Jinx', 0.05, '+15 % Schaden je aktivem Buff auf dem Gegner',
+        '+15% damage per active buff on the enemy'),
+  };
 }
 
 /// Wofür der Held eingesetzt wird
