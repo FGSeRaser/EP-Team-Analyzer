@@ -357,6 +357,20 @@ Mi/Do	02.12.26	03.12.26		War mode: Rush
     expect(plan.any((p) => p.contains('Keine gleiche Farbe')), isTrue);
   });
 
+  test('Kombos: Gegenangriff + Heiler, Schutz vor Bannen, Spott ohne Schutz', () {
+    final aktuell = db.helden.where((h) => !h.kommend && h.kostuemVon == null).toList();
+    final konter = aktuell.firstWhere((h) => h.effekte.contains('counter'));
+    final heiler = aktuell.where((h) => h.effekte.contains('heal') && h.basisId != konter.basisId).take(2).toList();
+    final schutz = aktuell.firstWhere((h) => h.effekte.contains('dispel_protect') && h.basisId != konter.basisId && !heiler.contains(h));
+    final rest = aktuell.where((h) => h.effekte.contains('hit_aoe') && ![konter, ...heiler, schutz].contains(h)).take(1).toList();
+    final t = [konter, ...heiler, schutz, ...rest];
+    final b = TeamBuilder(Analyse(db));
+    final z = b.zusammenspiel(t, Modus.verteidigung);
+    expect(z.gut.any((g) => g.contains('Gegenangriff')), isTrue, reason: z.gut.join('\n'));
+    expect(z.gut.any((g) => g.contains('vor Bannen')), isTrue, reason: z.gut.join('\n'));
+    expect(z.wert, greaterThan(0.05));
+  });
+
   test('Truppen: legendäre Truppe passt zur Klasse', () {
     final w = truppenVon(db);
     expect(w.legendaer.length, 20);

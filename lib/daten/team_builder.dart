@@ -794,6 +794,121 @@ class TeamBuilder {
             '${namen(reine)} give the same effect – it overwrites itself in the game'));
       }
     }
+
+    // ---------------- Fähigkeiten, die zusammenarbeiten (Kombos) ----------------
+    final vert = m == Modus.verteidigung;
+    // Halte-Kombos zählen in der Verteidigung mehr (der Gegner muss durch)
+    final halteFaktor = vert ? 1.5 : (m == Modus.titan ? 0.6 : 1.0);
+    void kombo(double w, String de, String en) {
+      wert += w;
+      gut.add(tx(de, en));
+    }
+
+    List<Held> andere(List<Held> l, List<Held> ohne) => l.where((h) => !ohne.contains(h)).toList();
+    final buffGeber = mit(const ['def_up', 'atk_up', 'counter', 'dodge', 'dmg_reduction', 'heal_ot', 'health_boost', 'special_def_up', 'crit_up']);
+    final heilerAlle = mit(_heilung);
+    final wiederbeleber = mit(const ['revive', 'self_revive']);
+    final gegenangriff = mit(const ['counter']);
+    final spott = mit(const ['taunt']);
+    final schutzVorBannen = mit(const ['dispel_protect']);
+    final immun = mit(const ['ailment_immune', 'ailment_block']);
+    final reiniger = mit(_reinigen);
+
+    // 8) Schutz vor Bannen: die eigenen Buffs bleiben stehen
+    if (schutzVorBannen.isNotEmpty) {
+      final geschuetzt = andere(buffGeber, schutzVorBannen);
+      if (geschuetzt.isNotEmpty) {
+        kombo(0.035 * halteFaktor, '${schutzVorBannen.first.nameL} schützt die Buffs von ${namen(geschuetzt.take(3))} vor Bannen',
+            '${schutzVorBannen.first.nameL} protects the buffs of ${namen(geschuetzt.take(3))} from dispel');
+      }
+    }
+    // 9) Gegenangriff + Heilung/Schutz: Das Team hält aus und schlägt bei jedem Treffer zurück
+    if (gegenangriff.isNotEmpty) {
+      final halter = andere(mit([..._heilung, 'def_up', 'dmg_reduction', 'revive', 'special_def_up']), gegenangriff);
+      if (halter.length >= 2) {
+        kombo(0.045 * halteFaktor, 'Gegenangriff von ${gegenangriff.first.nameL} + Heilung/Schutz von ${namen(halter.take(3))}: das Team hält aus und schlägt bei jedem Treffer zurück',
+            'Counterattack from ${gegenangriff.first.nameL} + healing/protection from ${namen(halter.take(3))}: the team endures and hits back on every hit');
+      }
+      if (spott.isNotEmpty) {
+        kombo(0.03, '${spott.first.nameL} zieht mit Spott die Treffer auf sich – der Gegenangriff schlägt dabei jedes Mal zurück',
+            '${spott.first.nameL} taunts all hits – the counterattack strikes back every time');
+      }
+    }
+    // 10) Wiederbelebung + Heilung: Gefallene kommen zurück und werden gleich wieder hochgeheilt
+    if (wiederbeleber.isNotEmpty && andere(heilerAlle, wiederbeleber).isNotEmpty) {
+      kombo(0.035 * halteFaktor, '${namen(wiederbeleber.take(2))} belebt wieder, ${namen(andere(heilerAlle, wiederbeleber).take(2))} heilt nach – sehr zäh',
+          '${namen(wiederbeleber.take(2))} revives, ${namen(andere(heilerAlle, wiederbeleber).take(2))} heals up – very sturdy');
+    }
+    // 11) Spott braucht Schutz: Verteidigung hoch / Schaden verringern / Heilung über Zeit von anderen
+    if (spott.isNotEmpty) {
+      final schutz = andere(mit(const ['def_up', 'dmg_reduction', 'heal_ot', 'health_boost', 'special_def_up']), spott);
+      if (schutz.isNotEmpty) {
+        kombo(0.03 * halteFaktor, '${spott.first.nameL} zieht die Treffer, ${namen(schutz.take(2))} hält ihn am Leben',
+            '${spott.first.nameL} draws the hits, ${namen(schutz.take(2))} keeps them alive');
+      } else {
+        wert -= 0.02;
+        schlecht.add(tx('${spott.first.nameL} zieht mit Spott alle Treffer, aber niemand schützt ihn (Verteidigung hoch / Schaden verringern)',
+            '${spott.first.nameL} taunts all hits, but nobody protects them (defense up / damage reduction)'));
+      }
+    }
+    // 12) Schaden teilen + Flächenheilung
+    final teilen = mit(const ['share_damage', 'pain_share']);
+    if (teilen.isNotEmpty && andere(heilerAlle, teilen).isNotEmpty) {
+      kombo(0.02 * halteFaktor, '${teilen.first.nameL} verteilt den Schaden aufs Team, ${namen(andere(heilerAlle, teilen).take(2))} heilt alle wieder',
+          '${teilen.first.nameL} spreads damage across the team, ${namen(andere(heilerAlle, teilen).take(2))} heals everyone');
+    }
+    // 13) Leiden-Immunität schützt das ganze Team (Mana-Bremse, Verteidigung runter …)
+    if (immun.isNotEmpty) {
+      final selbst = andere(mit(const ['self_debuff']), immun);
+      kombo(0.025 * halteFaktor + (selbst.isNotEmpty ? 0.015 : 0), '${immun.first.nameL} macht das Team immun gegen neue Leiden${selbst.isEmpty ? '' : ' – auch gegen den Selbst-Debuff von ${namen(selbst.take(2))}'}',
+          '${immun.first.nameL} makes the team immune to new ailments${selbst.isEmpty ? '' : ' – also the self-debuff of ${namen(selbst.take(2))}'}');
+    } else {
+      // 14) Selbst-Debuff ohne Reiniger ist ein Risiko
+      final selbst = mit(const ['self_debuff']);
+      if (selbst.isNotEmpty && andere(reiniger, selbst).isEmpty) {
+        wert -= 0.02;
+        schlecht.add(tx('${namen(selbst.take(2))} schwächt sich selbst – niemand reinigt das', '${namen(selbst.take(2))} debuffs themselves – nobody cleanses it'));
+      } else if (selbst.isNotEmpty) {
+        kombo(0.015, '${namen(andere(reiniger, selbst).take(1))} reinigt den Selbst-Debuff von ${namen(selbst.take(2))}',
+            '${namen(andere(reiniger, selbst).take(1))} cleanses the self-debuff of ${namen(selbst.take(2))}');
+      }
+    }
+    // 15) Reinigung blockiert + Leiden: Der Gegner wird seine Leiden nicht mehr los
+    final blockReinigen = mit(const ['cleanse_block']);
+    if (blockReinigen.isNotEmpty && m != Modus.titan) {
+      final leiden = andere(mit(const ['dot', 'dot_burn', 'dot_bleed', 'dot_poison', 'dot_frost', 'def_down', 'mana_debuff', 'insanity', 'atk_down']), blockReinigen);
+      if (leiden.isNotEmpty) {
+        kombo(0.03, '${blockReinigen.first.nameL} verhindert das Reinigen – die Leiden von ${namen(leiden.take(3))} bleiben sicher drauf',
+            '${blockReinigen.first.nameL} blocks cleansing – the ailments from ${namen(leiden.take(3))} stay on');
+      }
+    }
+    // 16) Buffs blockieren/stehlen + eigener Schaden
+    final buffBlock = mit(const ['buff_block', 'steal_buff']);
+    if (buffBlock.isNotEmpty && m != Modus.titan && andere(schadenMacher, buffBlock).length >= 2) {
+      kombo(0.02, '${buffBlock.first.nameL} verhindert/klaut Gegner-Buffs – der Schaden der anderen kommt voll an',
+          '${buffBlock.first.nameL} blocks/steals enemy buffs – the others\' damage lands fully');
+    }
+    // 17) Heilung + Maximale Leben erhöhen (Überheilung)
+    final maxHp = mit(const ['health_boost']);
+    if (maxHp.isNotEmpty && andere(heilerAlle, maxHp).isNotEmpty) {
+      kombo(0.015 * halteFaktor, '${maxHp.first.nameL} erhöht die maximalen Leben – ${namen(andere(heilerAlle, maxHp).take(1))} heilt darüber hinaus',
+          '${maxHp.first.nameL} raises max HP – ${namen(andere(heilerAlle, maxHp).take(1))} heals beyond it');
+    }
+    // 18) Lauter Heiler/Halter, aber kaum Schaden – außer Gegenangriffe machen den Schaden
+    if (heilerAlle.length >= 3 && schadenMacher.length <= 1 && m != Modus.titan) {
+      if (gegenangriff.isNotEmpty) {
+        kombo(0.02, 'Halte-Team: viel Heilung, der Schaden kommt über die Gegenangriffe von ${gegenangriff.first.nameL}',
+            'Sustain team: lots of healing, damage comes from ${gegenangriff.first.nameL}\'s counterattacks');
+      } else {
+        wert -= 0.04;
+        schlecht.add(tx('Viele Heiler, aber kaum Schaden – der Kampf zieht sich, der Gegner heilt mit', 'Many healers but little damage – the fight drags on'));
+      }
+    }
+    // 19) Ausweichen/Schaden verringern + Gegenangriff oder Spott: zäher Tank
+    final ausweichen = mit(const ['dodge']);
+    if (ausweichen.isNotEmpty && heilerAlle.isNotEmpty && vert) {
+      kombo(0.015, '${ausweichen.first.nameL} lässt Treffer ins Leere laufen, Heilung füllt den Rest auf', '${ausweichen.first.nameL} dodges hits, healing covers the rest');
+    }
     return (wert: wert, gut: gut, schlecht: schlecht);
   }
 
