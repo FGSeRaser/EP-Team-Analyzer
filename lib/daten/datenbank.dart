@@ -103,6 +103,9 @@ class Held {
   final bool unvollstaendig;
   final String aether;
 
+  /// Bausteine für den Kampfsimulator (aus dem Fähigkeitstext übersetzt), siehe tools/sim_parser.py
+  final Map<String, dynamic> sim;
+
   // Englisch
   final String titelEn;
   final String klasseEn;
@@ -153,6 +156,7 @@ class Held {
     this.aetherEn = '',
     this.kostuemTabelle = const [],
     this.kostuemStufen = 4,
+    this.sim = const {},
   }) : _such = '$name $nameEn $titel $titelEn $spezialName $spezialNameEn'.toLowerCase();
 
   /// Kopie mit zusätzlichen Effekten/Immunitäten (z. B. durch die Truppe)
@@ -193,6 +197,7 @@ class Held {
       aetherEn: aetherEn,
       kostuemTabelle: kostuemTabelle,
       kostuemStufen: kostuemStufen,
+      sim: sim,
     );
   }
 
@@ -266,6 +271,7 @@ class Held {
       ],
       kostuemStufen: (j['cs'] as num?)?.toInt() ?? 4,
       aether: _textAus(j['ae']),
+      sim: (j['sm'] as Map?)?.cast<String, dynamic>() ?? const {},
     );
   }
 }

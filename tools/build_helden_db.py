@@ -21,6 +21,7 @@ from datetime import datetime
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import wissen as W  # noqa: E402
+import sim_parser  # noqa: E402
 
 # Wachstumsformel aus dem Spiel (identisch zu HeroPlan utils.js)
 RARITY_PARAMS = {
@@ -295,6 +296,10 @@ def main():
         }
         if schutz:
             held["im"] = schutz
+        # Bausteine für den Kampfsimulator (aus dem englischen Fähigkeitstext)
+        sm = sim_parser.held_parsen(held, passive_tab)
+        sm.pop("x", None)
+        held["sm"] = sim_parser.runden(sm)
         if parent:
             held["c"] = parent
             held["ct"] = kostuem_nr.get(hid, "Kostüm")
