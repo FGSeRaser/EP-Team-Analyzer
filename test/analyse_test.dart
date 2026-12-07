@@ -341,6 +341,22 @@ Mi/Do	02.12.26	03.12.26		War mode: Rush
     expect(v.first.helden.every((h) => b.wirkung(h, Modus.angriff) >= 0.5), isTrue);
   });
 
+  test('Verteidigung: keine gleiche Farbe nebeneinander, Tank in der Mitte', () {
+    final aktuell = db.helden.where((h) => !h.kommend && h.sterne == 5 && h.kostuemVon == null).toList();
+    List<Held> von(String e, int n) => aktuell.where((h) => h.element == e).take(n).toList();
+    final team = [...von('gelb', 2), ...von('gruen', 2), ...von('blau', 1)];
+    final b = TeamBuilder(Analyse(db));
+    final a = b.aufstellen(team);
+    expect(a.toSet(), team.toSet());
+    for (var i = 0; i < 4; i++) {
+      expect(a[i].element == a[i + 1].element, isFalse, reason: a.map((h) => '${h.nameL}:${h.element}').join(' | '));
+    }
+    expect(TeamBuilder.unvermeidbareNachbarn(team), 0);
+    expect(TeamBuilder.unvermeidbareNachbarn([...von('gelb', 4), ...von('blau', 1)]), 2);
+    final plan = b.spielplan(a, Modus.verteidigung);
+    expect(plan.any((p) => p.contains('Keine gleiche Farbe')), isTrue);
+  });
+
   test('Truppen: legendäre Truppe passt zur Klasse', () {
     final w = truppenVon(db);
     expect(w.legendaer.length, 20);

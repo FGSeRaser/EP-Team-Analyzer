@@ -387,11 +387,10 @@ class TeamBuilder {
       final langsam = t.where((h) => h.tempoId == 'slow' || h.tempoId == 'very_slow').length;
       if (langsam >= 3) extra -= 0.05 * (langsam - 2);
     }
-    final familien = <String, int>{};
-    for (final h in t) {
-      if (h.familie.isNotEmpty) familien[h.familie] = (familien[h.familie] ?? 0) + 1;
-    }
-    extra += familien.values.where((n) => n >= 2).length * 0.02;
+    // Familienboni nach den echten Werten (z. B. +25 % Verteidigung = +0,05)
+    extra += (familienBonus(t) * 0.002).clamp(0.0, 0.12);
+    // Verteidigung: gleiche Farben, die man nicht auseinander stellen kann, sind ein Risiko
+    if (m == Modus.verteidigung) extra -= 0.06 * unvermeidbareNachbarn(t);
 
     extra -= schwachAbzug(t, m);
 
@@ -565,6 +564,25 @@ class TeamBuilder {
         plan.add(tx('Flanken außen: ${t[0].nameL} und ${t[4].nameL} – werden seltener getroffen und laden ihre Spezialfähigkeit oft zuerst.',
             'Outer flanks: ${t[0].nameL} and ${t[4].nameL} – get hit less and often charge their special first.'));
         plan.add(tx('Flügel: ${t[1].nameL} und ${t[3].nameL} – stützen den Tank.', 'Wings: ${t[1].nameL} and ${t[3].nameL} – support the tank.'));
+        final nachbarn = [for (var i = 0; i < 4; i++) if (t[i].element == t[i + 1].element) '${t[i].nameL}/${t[i + 1].nameL}'];
+        if (nachbarn.isEmpty) {
+          plan.add(tx('Keine gleiche Farbe nebeneinander – ein Gegner mit Farbvorteil kann nicht zwei Helden auf einmal doppelt treffen.',
+              'No same color side by side – an enemy with color advantage can\'t hit two heroes double at once.'));
+        } else {
+          plan.add(tx('Achtung: gleiche Farbe nebeneinander (${nachbarn.join(', ')}) – bei dieser Farbverteilung nicht vermeidbar.',
+              'Careful: same color side by side (${nachbarn.join(', ')}) – unavoidable with these colors.'));
+        }
+        final verstaerker = [for (final h in t) if (_zuendRang(h) < 3) h];
+        if (verstaerker.isNotEmpty) {
+          plan.add(tx(
+              'Links nach rechts: Laden mehrere gleichzeitig, zündet das Spiel von links. ${verstaerker.map((h) => '${h.nameL} (${_warum(h, Modus.angriff)})').join(', ')} steht deshalb möglichst links von den Schadenshelden.',
+              'Left to right: if several charge at once, the game fires from the left. ${verstaerker.map((h) => '${h.nameL} (${_warum(h, Modus.angriff)})').join(', ')} is placed left of the damage dealers where possible.'));
+        }
+        final fb = familienBonus(t);
+        if (fb > 0) {
+          plan.add(tx('Familienbonus aktiv: zusammen +${fb.toStringAsFixed(0)} % (Angriff/Verteidigung/Heilung …).',
+              'Family bonus active: +${fb.toStringAsFixed(0)} % in total (attack/defense/healing …).'));
+        }
       }
       return plan;
     }
@@ -993,14 +1011,111 @@ class TeamBuilder {
         }[k] ?? k
       : k;
 
-  /// Verteidigung: Tank in die Mitte, die beiden besten Flanken außen
+  /// Zünd-Rang für „links nach rechts“: Wer die anderen stärker macht, gehört nach links
+  int _zuendRang(Held h) {
+    final fx = h.effekte;
+    if (fx.any(_manaKontrolle.contains)) return 0;
+    if (fx.any(_vertRunter.contains)) return 1;
+    if (fx.any(const ['atk_up', 'crit_up', 'elem_dmg_up', 'mana_up', 'mana_gain'].contains) || fx.any(_bannen.contains)) return 2;
+    if (fx.any(_treffer.contains) || fx.any(const ['dot', 'dot_poison', 'dot_burn', 'dot_bleed'].contains)) return 3;
+    return 4;
+  }
+
+  /// Bewertung einer Aufstellung (Plätze 0–4: Flanke, Flügel, Tank, Flügel, Flanke)
+  double aufstellungsWert(List<Held> a) {
+    var w = 0.0;
+    // Tank: Leben und Verteidigung zählen am meisten
+    w += 3.0 * tankWert(a[2]);
+    // Flanken: schnelle Helden mit starker Spezialfähigkeit, die sich selbst halten können
+    for (final i in const [0, 4]) {
+      w += 1.0 * ((rollen(a[i])['flanke'] ?? 0) / 100) + 0.6 * tempoWert(a[i].tempoId) + 0.4 * haltbarkeit(a[i]).clamp(0.0, 1.2) / 1.2;
+    }
+    // Flügel: zweitbeste Haltbarkeit (werden mit dem Tank zusammen getroffen), Heiler/Reiniger gut geschützt
+    for (final i in const [1, 3]) {
+      w += 0.8 * haltbarkeit(a[i]).clamp(0.0, 1.2) / 1.2;
+      if (a[i].effekte.any(_heilung.contains) || a[i].effekte.any(_reinigen.contains)) w += 0.3;
+    }
+    // Gleiche Farbe nebeneinander: Ein Gegner mit Farbvorteil trifft mit Treffer-3 / Nachbar-Schaden beide doppelt
+    for (var i = 0; i < 4; i++) {
+      if (a[i].element == a[i + 1].element) w -= 2.5;
+    }
+    // Fähigkeiten feuern bei gleichzeitigem Laden von links nach rechts: Verstärker links vom Schaden
+    for (var i = 0; i < 5; i++) {
+      for (var j = i + 1; j < 5; j++) {
+        final ri = _zuendRang(a[i]), rj = _zuendRang(a[j]);
+        if (ri < 3 && rj == 3) w += 0.15;
+        if (ri == 3 && rj < 3) w -= 0.15;
+      }
+    }
+    return w;
+  }
+
+  /// Verteidigung: alle 120 Aufstellungen durchrechnen und die beste nehmen
   List<Held> aufstellen(List<Held> t) {
-    if (t.length < 5) return t;
-    final rest = [...t];
-    rest.sort((x, y) => tankWert(y).compareTo(tankWert(x)));
-    final tank = rest.removeAt(0);
-    rest.sort((x, y) => (rollen(y)['flanke'] ?? 0).compareTo(rollen(x)['flanke'] ?? 0));
-    return [rest[0], rest[2], tank, rest[3], rest[1]];
+    if (t.length != 5) return t;
+    List<Held>? beste;
+    var besterWert = double.negativeInfinity;
+    void perm(List<Held> rest, List<Held> bisher) {
+      if (rest.isEmpty) {
+        final w = aufstellungsWert(bisher);
+        if (w > besterWert) {
+          besterWert = w;
+          beste = [...bisher];
+        }
+        return;
+      }
+      for (var i = 0; i < rest.length; i++) {
+        perm([...rest.take(i), ...rest.skip(i + 1)], [...bisher, rest[i]]);
+      }
+    }
+
+    perm(t, []);
+    return beste ?? t;
+  }
+
+  /// Wie viele gleichfarbige Nachbarn lassen sich bei dieser Farbverteilung nicht vermeiden?
+  static int unvermeidbareNachbarn(List<Held> t) {
+    final z = <String, int>{};
+    for (final h in t) {
+      z[h.element] = (z[h.element] ?? 0) + 1;
+    }
+    final c = z.values.fold<int>(0, math.max);
+    return math.max(0, 2 * c - 6);
+  }
+
+  /// Familienbonus nach den Bonus-Texten des Spiels (z. B. „Bonus für 2 / 3 / 4 / 5 … +1%/ +3%/ +5%/ +7% Angriff“).
+  /// Gibt die Summe der Prozentpunkte zurück, die das Team bekommt.
+  double familienBonus(List<Held> t) {
+    final zahl = <String, int>{};
+    for (final h in t) {
+      if (h.familie.isNotEmpty) zahl[h.familie] = (zahl[h.familie] ?? 0) + 1;
+    }
+    var summe = 0.0;
+    zahl.forEach((id, n) {
+      final f = db.familien[id];
+      if (f == null) return;
+      final zeilen = f.bonusEn.isNotEmpty ? f.bonusEn : f.bonusDe;
+      List<int>? stufen;
+      for (final z in zeilen) {
+        final m = RegExp(r'(?:Bonus for|Bonus für)[^0-9]*((?:\d+\s*/\s*)+\d+)').firstMatch(z);
+        if (m != null) {
+          stufen = RegExp(r'\d+').allMatches(m.group(1)!).map((x) => int.parse(x.group(0)!)).toList();
+          continue;
+        }
+        final st = stufen;
+        if (st == null) continue;
+        final werte = RegExp(r'\+\s*(\d+(?:\.\d+)?)\s*%').allMatches(z).map((x) => double.parse(x.group(1)!)).toList();
+        if (werte.length != st.length) continue;
+        // höchste erreichte Stufe
+        for (var i = st.length - 1; i >= 0; i--) {
+          if (n >= st[i]) {
+            summe += werte[i];
+            break;
+          }
+        }
+      }
+    });
+    return summe;
   }
 
   // ------------------------------------------------------------------------
