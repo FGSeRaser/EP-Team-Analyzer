@@ -371,6 +371,19 @@ Mi/Do	02.12.26	03.12.26		War mode: Rush
     expect(z.wert, greaterThan(0.05));
   });
 
+  test('Echtes Team (Daemon, Cleopatra, Shaw, Zarga, Lazara): Rollen und Kombo-Texte stimmen', () {
+    Held h(String n) => db.helden.firstWhere((x) => x.nameDe == n && x.kostuemVon == null && !x.kommend);
+    final t = [h('Daemon'), h('Cleopatra'), h('Shaw'), h('Zarga'), h('Lazara')];
+    expect(TeamBuilder.hauptRolle(h('Lazara')), isNot('heiler'));
+    final b = TeamBuilder(Analyse(db));
+    final z = b.zusammenspiel(t, Modus.verteidigung);
+    final alle = z.gut.join('\n');
+    expect(alle.contains('Zarga, Zarga'), isFalse);
+    expect(RegExp(r'Zarga lässt das Ziel mehr Schaden erleiden – [^\n]*Zarga').hasMatch(alle), isFalse, reason: alle);
+    expect(alle.contains('Shaw belebt'), isFalse, reason: alle);
+    expect(b.harmonie(t, Modus.verteidigung).gruende.any((g) => g.contains('Heiler')), isFalse);
+  });
+
   test('Truppen: legendäre Truppe passt zur Klasse', () {
     final w = truppenVon(db);
     expect(w.legendaer.length, 20);

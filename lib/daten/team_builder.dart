@@ -402,10 +402,13 @@ class TeamBuilder {
   static String hauptRolle(Held h) {
     final fx = h.effekte;
     bool hat(List<String> l) => l.any(fx.contains);
-    final heilt = hat(_heilung) || hat(_reinigen);
+    final reinigt = hat(_reinigen);
     final flaeche = hat(_flaeche);
     final einzel = fx.contains('hit_single') && !flaeche;
-    final stuetzt = hat(_vertRunter) || fx.contains('atk_up') || hat(_bannen) || hat(_manaKontrolle);
+    // Reinigen allein macht keinen Heiler: ein Flächen-Angreifer, der nebenbei reinigt, ist ein Unterstützer
+    final heilt = hat(_heilung) || (reinigt && !flaeche && !einzel);
+    final stuetzt = hat(_vertRunter) || fx.contains('atk_up') || hat(_bannen) || hat(_manaKontrolle) || reinigt ||
+        hat(const ['cleanse_block', 'heal_block', 'buff_block', 'dmg_taken_up']);
     if (hat(const ['taunt', 'mimic']) || (fx.contains('counter') && hat(const ['def_up', 'dmg_reduction']))) return 'tank';
     if (heilt && !flaeche && !einzel) return 'heiler';
     if (heilt && (flaeche || einzel)) return stuetzt ? 'unterstuetzer' : 'heiler';
@@ -752,10 +755,17 @@ class TeamBuilder {
     // 4) Schaden über Zeit + „mehr Schaden erhalten“ / längere Leiden
     final dot = mit(const ['dot', 'dot_poison', 'dot_burn', 'dot_bleed', 'dot_water', 'dot_frost', 'dot_sand', 'dot_curse']);
     final dotHilfe = mit(const ['ailment_turns_up', 'dmg_taken_up']);
-    if (dot.isNotEmpty && dotHilfe.any((h) => !dot.contains(h) || dot.length > 1)) {
-      wert += 0.02;
-      gut.add(tx('${namen(dotHilfe.take(1))} verstärkt den Schaden über Zeit von ${namen(dot.take(2))}',
-          '${namen(dotHilfe.take(1))} amplifies the damage over time of ${namen(dot.take(2))}'));
+    if (dotHilfe.isNotEmpty) {
+      final helfer = dotHilfe.first;
+      final profitiert = (helfer.effekte.contains('dmg_taken_up') ? schadenMacher : dot).where((h) => h != helfer).toList();
+      if (profitiert.isNotEmpty) {
+        wert += 0.02;
+        gut.add(helfer.effekte.contains('dmg_taken_up')
+            ? tx('${helfer.nameL} lässt das Ziel mehr Schaden erleiden – ${namen(profitiert.take(3))} profitieren',
+                '${helfer.nameL} makes the target take more damage – ${namen(profitiert.take(3))} benefit')
+            : tx('${helfer.nameL} verlängert die Leiden von ${namen(profitiert.take(2))}',
+                '${helfer.nameL} extends the ailments of ${namen(profitiert.take(2))}'));
+      }
     }
     // 5) Tank + Heiler halten zusammen (vor allem Verteidigung/Titan)
     final tanks = t.where((h) => hauptRolle(h) == 'tank').toList();
@@ -807,7 +817,8 @@ class TeamBuilder {
     List<Held> andere(List<Held> l, List<Held> ohne) => l.where((h) => !ohne.contains(h)).toList();
     final buffGeber = mit(const ['def_up', 'atk_up', 'counter', 'dodge', 'dmg_reduction', 'heal_ot', 'health_boost', 'special_def_up', 'crit_up']);
     final heilerAlle = mit(_heilung);
-    final wiederbeleber = mit(const ['revive', 'self_revive']);
+    final wiederbeleber = mit(const ['revive']);
+    final selbstZurueck = andere(mit(const ['self_revive']), wiederbeleber);
     final gegenangriff = mit(const ['counter']);
     final spott = mit(const ['taunt']);
     final schutzVorBannen = mit(const ['dispel_protect']);
@@ -836,8 +847,12 @@ class TeamBuilder {
     }
     // 10) Wiederbelebung + Heilung: Gefallene kommen zurück und werden gleich wieder hochgeheilt
     if (wiederbeleber.isNotEmpty && andere(heilerAlle, wiederbeleber).isNotEmpty) {
-      kombo(0.035 * halteFaktor, '${namen(wiederbeleber.take(2))} belebt wieder, ${namen(andere(heilerAlle, wiederbeleber).take(2))} heilt nach – sehr zäh',
-          '${namen(wiederbeleber.take(2))} revives, ${namen(andere(heilerAlle, wiederbeleber).take(2))} heals up – very sturdy');
+      kombo(0.035 * halteFaktor, '${namen(wiederbeleber.take(2))} belebt gefallene Verbündete wieder, ${namen(andere(heilerAlle, wiederbeleber).take(2))} heilt sie gleich hoch',
+          '${namen(wiederbeleber.take(2))} revives fallen allies, ${namen(andere(heilerAlle, wiederbeleber).take(2))} heals them up');
+    }
+    if (selbstZurueck.isNotEmpty && vert) {
+      kombo(0.01 * selbstZurueck.length, '${namen(selbstZurueck.take(2))} steht nach dem Fallen selbst einmal wieder auf (nur sich selbst)',
+          '${namen(selbstZurueck.take(2))} comes back once after falling (only themselves)');
     }
     // 11) Spott braucht Schutz: Verteidigung hoch / Schaden verringern / Heilung über Zeit von anderen
     if (spott.isNotEmpty) {
@@ -854,8 +869,8 @@ class TeamBuilder {
     // 12) Schaden teilen + Flächenheilung
     final teilen = mit(const ['share_damage', 'pain_share']);
     if (teilen.isNotEmpty && andere(heilerAlle, teilen).isNotEmpty) {
-      kombo(0.02 * halteFaktor, '${teilen.first.nameL} verteilt den Schaden aufs Team, ${namen(andere(heilerAlle, teilen).take(2))} heilt alle wieder',
-          '${teilen.first.nameL} spreads damage across the team, ${namen(andere(heilerAlle, teilen).take(2))} heals everyone');
+      kombo(0.012 * halteFaktor, '${teilen.first.nameL} verteilt erlittenen Schaden auf die anderen, ${namen(andere(heilerAlle, teilen).take(2))} heilt das wieder weg',
+          '${teilen.first.nameL} passes received damage to allies, ${namen(andere(heilerAlle, teilen).take(2))} heals it away');
     }
     // 13) Leiden-Immunität schützt das ganze Team (Mana-Bremse, Verteidigung runter …)
     if (immun.isNotEmpty) {
@@ -1095,7 +1110,7 @@ class TeamBuilder {
     final fuerAufgaben = m == Modus.gegner ? Modus.angriff : m;
     schlecht.insertAll(0, harmonie(t, fuerAufgaben).gruende);
     schlecht.insertAll(0, zuSchwach(t, fuerAufgaben));
-    if (farbMuster != null && farbFehler(t) == 0) gut.insert(0, tx('Farbwahl: ${farbText()}', 'Colors: ${farbText()}'));
+    if (farbMuster != null && farbWunsch.any((f) => f != null) && farbFehler(t) == 0) gut.insert(0, tx('Farbwahl: ${farbText()}', 'Colors: ${farbText()}'));
     final zs = zusammenspiel(t, m);
     gut.insertAll(0, zs.gut);
     schlecht.addAll(zs.schlecht);
