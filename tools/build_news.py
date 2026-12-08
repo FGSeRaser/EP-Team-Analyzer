@@ -126,6 +126,18 @@ def kalender_aus(artikel):
         jahr_artikel = int(a["datum"][:4])
         monat_artikel = int(a["datum"][5:7])
         neue_regeln = []
+        # Ein neuerer Kalender ersetzt ältere Einträge im selben Zeitraum (Events werden verschoben)
+        eigene = []
+        for zeile in a["text"].split("\n"):
+            m0 = EVENT_ZEILE.match(zeile.strip())
+            if m0 and m0.group("sm").lower() in MONATE:
+                sm0 = MONATE[m0.group("sm").lower()]
+                eigene.append(_zeit(m0.group("sm"), m0.group("sd"), m0.group("st"),
+                                    jahr_artikel + (1 if sm0 < monat_artikel - 6 else 0)))
+        if eigene:
+            von, bis = min(eigene), max(eigene)
+            for k in [k for k, t in termine.items() if von.strftime("%Y-%m-%dT%H:%MZ") <= t["start"] <= bis.strftime("%Y-%m-%dT%H:%MZ")]:
+                del termine[k]
         for zeile in a["text"].split("\n"):
             z = zeile.strip()
             m = EVENT_ZEILE.match(z)
@@ -301,11 +313,18 @@ def main():
     ausgabe = []
     for i, a in enumerate(neu[:40]):
         vorher = alt.get(a["url"])
-        if vorher and vorher.get("text"):
+        # Kalender-Artikel werden vom Spielehersteller nachträglich geändert (verschobene Events)
+        # → die aktuellen Kalender bei jedem Lauf frisch lesen
+        frisch_lesen = bool(re.search(r"(calendar|schedule)", a["titel"].lower())) and i < DETAILS
+        if vorher and vorher.get("text") and not frisch_lesen:
             a.update({k: vorher[k] for k in ("kurz", "text", "titel_de", "kurz_de", "text_de") if k in vorher})
         elif i < DETAILS or re.search(r"(balanc|release notes|buff|nerf)", a["titel"].lower()):
             kurz, text = artikel_text(a["url"])
+            if not text and vorher and vorher.get("text"):
+                kurz, text = vorher.get("kurz", ""), vorher["text"]  # Seite nicht erreichbar → alten Stand behalten
             a["kurz"], a["text"] = kurz, text
+            if vorher and vorher.get("text") == text:
+                a.update({k: vorher[k] for k in ("titel_de", "kurz_de", "text_de") if k in vorher})
             time.sleep(1)
         a["arten"] = einordnen(a["titel"], a.get("text", ""))
         # Deutsch – nur einmal übersetzen, danach aus der alten Datei übernehmen
