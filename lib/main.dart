@@ -13,6 +13,7 @@ import 'daten/sammlung.dart';
 import 'daten/sprache.dart';
 import 'daten/updater.dart';
 import 'ui/bereiche.dart';
+import 'ui/design.dart';
 import 'ui/helden_liste.dart';
 import 'ui/info_seite.dart';
 import 'ui/news_seite.dart';
@@ -28,6 +29,7 @@ void main() {
   WidgetsFlutterBinding.ensureInitialized();
   final sammlung = Sammlung()..laden();
   Sprache.instanz.laden();
+  DesignWahl.instanz.laden();
   runApp(AnalyzerApp(sammlung: sammlung));
 }
 
@@ -36,6 +38,7 @@ void main() {
 void overlayMain() {
   WidgetsFlutterBinding.ensureInitialized();
   imOverlay = true;
+  DesignWahl.instanz.laden();
   runApp(const OverlayHuelle());
 }
 
@@ -78,25 +81,16 @@ class AnalyzerApp extends StatelessWidget {
   Widget build(BuildContext context) {
     // Bei Sprachwechsel wird die ganze App neu aufgebaut
     return ListenableBuilder(
-      listenable: Sprache.instanz,
+      listenable: Listenable.merge([Sprache.instanz, DesignWahl.instanz]),
       builder: (context, _) => SammlungScope(
         sammlung: sammlung,
         child: MaterialApp(
           key: ValueKey(Sprache.en),
           title: 'E&P Team-Analyzer',
           debugShowCheckedModeBanner: false,
-          themeMode: ThemeMode.dark,
-          theme: ThemeData(
-            useMaterial3: true,
-            colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFFFFB300)),
-          ),
-          darkTheme: ThemeData(
-            useMaterial3: true,
-            colorScheme: ColorScheme.fromSeed(
-              seedColor: const Color(0xFFFFB300),
-              brightness: Brightness.dark,
-            ),
-          ),
+          themeMode: DesignWahl.instanz.design.hell ? ThemeMode.light : ThemeMode.dark,
+          theme: DesignWahl.instanz.design.theme,
+          darkTheme: DesignWahl.instanz.design.theme,
           scaffoldMessengerKey: imOverlay ? null : meldungen,
           builder: kopf == null ? null : (ctx, kind) => Column(children: [kopf!(ctx), Expanded(child: kind!)]),
           home: ValueListenableBuilder<Future<Datenbank>>(

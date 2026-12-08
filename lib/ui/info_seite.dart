@@ -9,6 +9,7 @@ import '../daten/sprache.dart';
 import '../daten/updater.dart';
 import 'update_dialog.dart';
 import 'widget_seite.dart';
+import 'design.dart';
 import 'widgets.dart';
 
 const String githubProfil = 'https://github.com/FGSeRaser';
@@ -70,6 +71,12 @@ class InfoSeite extends StatelessWidget {
               selected: {Sprache.en},
               onSelectionChanged: (v) => Sprache.instanz.setzen(v.first),
             ),
+          ]),
+          Abschnitt(tx('Design', 'Design'), icon: Icons.palette, kinder: [
+            Text(tx('Wähle dein Farbthema – wirkt sofort in der ganzen App und in der Blase.',
+                'Pick your color theme – applies instantly to the whole app and the bubble.')),
+            const SizedBox(height: 10),
+            const DesignAuswahl(),
           ]),
           const _UpdateBereich(),
           Abschnitt(tx('Datenbank', 'Database'), icon: Icons.storage, kinder: [
