@@ -31,7 +31,10 @@ const _spuren = [0, 1, 2, 2, 2, 3, 4]; // Spalte → Gegnerposition
 const _breite = 7, _hoehe = 5;
 
 /// Mana, das jeder Verteidiger pro Zug von selbst bekommt (in Steinen)
-const verteidigungRieseln = 0.8;
+const verteidigungRieseln = 0.9;
+
+/// Anteil der KI-Spezialfähigkeiten, die gezielt den schwächsten Helden treffen
+const kiFokus = 0.6;
 
 const _talentBasis = {
   'barbarian': 0.06,
@@ -397,7 +400,11 @@ class Kampf {
     final g = _gegner(k);
     final spott = g.where((x) => x.hat('taunt')).toList();
     if (spott.isNotEmpty) return spott[r.nextInt(spott.length)];
-    if (k.seite == 1) return g[r.nextInt(g.length)];
+    if (k.seite == 1) {
+      // Die Spiel-KI konzentriert sich oft auf einen Helden (meist den schwächsten)
+      if (r.nextDouble() < kiFokus) return g.reduce((a, b) => a.hp + a.boost <= b.hp + b.boost ? a : b);
+      return g[r.nextInt(g.length)];
+    }
     double wert(Kaempfer z) =>
         (1 + farbVorteil(k.el, z.el) * 0.5) / math.max(0.05, z.anteil) + (z.hp + z.boost < 600 ? 5 : 0);
     return g.reduce((a, b) => wert(a) >= wert(b) ? a : b);

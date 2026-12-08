@@ -17,7 +17,8 @@ KACHELN = {"very_fast": 6.5, "fast": 8, "average": 10, "slow": 12, "very_slow": 
            "charge_magic": 5, "charge_ninja": 5, "side_dependent_fast_slow": 8}
 SPUREN = [0, 1, 2, 2, 2, 3, 4]  # Spalte -> Gegnerposition
 BREITE, HOEHE = 7, 5
-DEF_RIESELN = 0.8
+DEF_RIESELN = 0.9
+KI_FOKUS = 0.6  # Anteil der KI-Spezialfähigkeiten, die den schwächsten Helden anvisieren
 TALENT = {"barbarian": 0.06, "cleric": 0.07, "druid": 0.03, "fighter": 0.06, "monk": 0.06, "paladin": 0.05,
           "ranger": 0.05, "rogue": 0.04, "sorcerer": 0.03, "wizard": 0.05}
 
@@ -291,6 +292,9 @@ class Kampf:
         if spott:
             return self.r.choice(spott)
         if k.seite == 1:
+            # Die Spiel-KI konzentriert sich oft auf einen Helden (meist den schwächsten)
+            if self.r.random() < KI_FOKUS:
+                return min(gegner, key=lambda g: g.hp + g.boost)
             return self.r.choice(gegner)
         # Spieler: am liebsten etwas, das fällt / Farbvorteil / wenig Leben
         def wert(g):

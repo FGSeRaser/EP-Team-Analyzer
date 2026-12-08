@@ -2,11 +2,13 @@
 // Autor: FGSeRaser – https://github.com/FGSeRaser
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../daten/datenbank.dart';
 import '../daten/gegner_stand.dart';
 import '../daten/sprache.dart';
 import '../daten/team_builder.dart';
+import '../sim/abgleich.dart';
 import '../sim/duell.dart';
 import '../sim/sim_aufbau.dart';
 import 'gegner_held_sheet.dart';
@@ -37,6 +39,33 @@ class _DuellSeiteState extends State<DuellSeite> {
   bool _laeuft = false;
   DuellErgebnis? _erg;
   String? _fehler;
+
+  // Für den Abgleich mit echten Kämpfen
+  List<AbgleichEintrag> _abgleich = const [];
+  int _eingetragen = 0;
+  List<String> _simMeins = const [], _simGegner = const [];
+  bool _simVerteidigt = false;
+
+  @override
+  void initState() {
+    super.initState();
+    Abgleich.laden().then((l) {
+      if (mounted) setState(() => _abgleich = l);
+    });
+  }
+
+  Future<void> _eintragen(String ergebnis) async {
+    final erg = _erg;
+    if (erg == null) return;
+    final chance = ((_simVerteidigt ? 1 - erg.siegChance : erg.siegChance) * 100).round();
+    await Abgleich.dazu(AbgleichEintrag(DateTime.now(), chance, ergebnis, _simVerteidigt, _simMeins, _simGegner));
+    final l = await Abgleich.laden();
+    if (!mounted) return;
+    setState(() {
+      _abgleich = l;
+      _eingetragen++;
+    });
+  }
 
   static List<String> get _pos => [
         tx('Flanke', 'Flank'),
@@ -104,7 +133,15 @@ class _DuellSeiteState extends State<DuellSeite> {
       final erg = _meinTeamVerteidigt
           ? await duellRechnen(fremd, eigen, kaempfe: _kaempfe, famA: famFremd, famV: famEigen)
           : await duellRechnen(eigen, fremd, kaempfe: _kaempfe, famA: famEigen, famV: famFremd);
-      if (mounted) setState(() => _erg = erg);
+      if (mounted) {
+        setState(() {
+          _erg = erg;
+          _eingetragen = 0;
+          _simMeins = meine.map((h) => h.nameL).toList();
+          _simGegner = gegner.map((g) => g.$2.nameL).toList();
+          _simVerteidigt = _meinTeamVerteidigt;
+        });
+      }
     } catch (e) {
       if (mounted) setState(() => _fehler = tx('Simulation fehlgeschlagen: $e', 'Simulation failed: $e'));
     }
@@ -257,6 +294,66 @@ class _DuellSeiteState extends State<DuellSeite> {
     );
   }
 
+  Widget _abgleichKarte(ThemeData t) {
+    final b = Abgleich.bilanz(_abgleich);
+    return Card(
+      margin: const EdgeInsets.fromLTRB(12, 6, 12, 6),
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(tx('Wie ist der echte Kampf ausgegangen?', 'How did the real fight end?'), style: t.textTheme.titleSmall),
+          const SizedBox(height: 4),
+          Text(
+              tx('Nach jedem echten Kampf mit diesen Teams einmal tippen – so sieht man, wie gut der Simulator liegt.',
+                  'Tap once after each real fight with these teams – this shows how well the simulator does.'),
+              style: t.textTheme.bodySmall),
+          const SizedBox(height: 8),
+          Wrap(spacing: 8, runSpacing: 6, children: [
+            FilledButton.tonalIcon(
+                onPressed: () => _eintragen('sieg'), icon: const Icon(Icons.emoji_events), label: Text(tx('Gewonnen', 'Won'))),
+            FilledButton.tonalIcon(
+                onPressed: () => _eintragen('knapp'), icon: const Icon(Icons.balance), label: Text(tx('Knapp gewonnen', 'Barely won'))),
+            FilledButton.tonalIcon(
+                onPressed: () => _eintragen('niederlage'), icon: const Icon(Icons.close), label: Text(tx('Verloren', 'Lost'))),
+          ]),
+          if (_eingetragen > 0)
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Text(tx('$_eingetragen für diese Simulation eingetragen', '$_eingetragen recorded for this simulation'),
+                  style: t.textTheme.bodySmall?.copyWith(color: t.colorScheme.primary)),
+            ),
+          if (b.$1 > 0) ...[
+            const Divider(height: 20),
+            Text(
+                tx('Bisher ${b.$1} echte Kämpfe: Prognose im Schnitt ${b.$2.round()} %, wirklich gewonnen ${b.$3.round()} %',
+                    'So far ${b.$1} real fights: average forecast ${b.$2.round()} %, actually won ${b.$3.round()} %'),
+                style: t.textTheme.bodyMedium),
+            const SizedBox(height: 6),
+            Wrap(spacing: 8, children: [
+              OutlinedButton.icon(
+                onPressed: () async {
+                  await Clipboard.setData(ClipboardData(text: Abgleich.alsText(_abgleich)));
+                  if (!mounted) return;
+                  ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+                      content: Text(tx('Abgleich kopiert – einfach an Claude schicken', 'Comparison copied'))));
+                },
+                icon: const Icon(Icons.copy),
+                label: Text(tx('Abgleich kopieren', 'Copy comparison')),
+              ),
+              TextButton(
+                onPressed: () async {
+                  await Abgleich.leeren();
+                  if (mounted) setState(() => _abgleich = const []);
+                },
+                child: Text(tx('Zurücksetzen', 'Reset')),
+              ),
+            ]),
+          ],
+        ]),
+      ),
+    );
+  }
+
   List<Widget> _ergebnis(DuellErgebnis erg) {
     final t = Theme.of(context);
     final meineSeite = _meinTeamVerteidigt ? erg.verteidiger : erg.angreifer;
@@ -315,6 +412,7 @@ class _DuellSeiteState extends State<DuellSeite> {
           ]),
         ),
       ),
+      _abgleichKarte(t),
       Card(
         margin: const EdgeInsets.fromLTRB(12, 6, 12, 6),
         child: ExpansionTile(
