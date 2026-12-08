@@ -13,10 +13,11 @@ import '../erkennung/truppen_text.dart';
 import 'sammlung_scope.dart';
 import 'widgets.dart';
 
-const List<String> truppenTypen = ['mana', 'krit', 'magie', 'styx', 'ninja', 'leg', 'normal'];
+const List<String> truppenTypen = ['mana', 'krit', 'magie', 'styx', 'ninja', 'leg', 'leg2', 'normal'];
 
 String truppenTypName(String typ, TruppenWissen w) => switch (typ) {
       'leg' => tx('Legendär (5★)', 'Legendary (5★)'),
+      'leg2' => tx('Legendär neu (mit Fähigkeit)', 'Legendary new (with ability)'),
       'normal' => tx('Normal (1–3★)', 'Normal (1–3★)'),
       _ => w.epischNach(typ)?.label ?? typ,
     };
@@ -139,6 +140,8 @@ class _TruppenSheetState extends State<_TruppenSheet> {
             sterne: v.sterne,
             level: v.level,
             anzahl: v.anzahl,
+            faehigkeit: v.faehigkeit,
+            wert: v.wert,
           );
   }
 
@@ -177,8 +180,13 @@ class _TruppenSheetState extends State<_TruppenSheet> {
                 selected: _t.typ == typ,
                 onSelected: (_) => setState(() {
                   _t.typ = typ;
-                  _t.sterne = typ == 'leg' ? 5 : (typ == 'normal' ? 3 : 4);
+                  _t.sterne = typ == 'leg' || typ == 'leg2' ? 5 : (typ == 'normal' ? 3 : 4);
                   if (typ == 'leg') _t.legName ??= w.legendaer.first.name;
+                  if (typ == 'leg2') {
+                    _t.legName = null;
+                    _t.faehigkeit ??= 'wiederbeleben';
+                    if (_t.wert == 0) _t.wert = truppenFaehigkeiten[_t.faehigkeit]!.$3;
+                  }
                 }),
               ),
           ]),
@@ -198,6 +206,40 @@ class _TruppenSheetState extends State<_TruppenSheet> {
               ],
               onChanged: (v) => setState(() => _t.legName = v),
             ),
+          ],
+          if (_t.typ == 'leg2') ...[
+            const SizedBox(height: 12),
+            DropdownButtonFormField<String>(
+              initialValue: _t.faehigkeit ?? 'wiederbeleben',
+              isExpanded: true,
+              decoration: InputDecoration(labelText: tx('Truppen-Fähigkeit', 'Troop ability'), border: const OutlineInputBorder()),
+              items: [
+                for (final e in truppenFaehigkeiten.entries)
+                  DropdownMenuItem(value: e.key, child: Text(tx(e.value.$1, e.value.$2))),
+              ],
+              onChanged: (v) => setState(() {
+                _t.faehigkeit = v;
+                _t.wert = truppenFaehigkeiten[v]?.$3 ?? 0;
+              }),
+            ),
+            if (_t.faehigkeit != 'sonstiges')
+              Row(children: [
+                SizedBox(width: 90, child: Text('${_t.wert.toStringAsFixed(_t.wert == _t.wert.roundToDouble() ? 0 : 1)} %')),
+                Expanded(
+                  child: Slider(
+                    value: _t.wert.clamp(0.5, 50.0),
+                    min: 0.5,
+                    max: 50,
+                    divisions: 99,
+                    label: '${_t.wert} %',
+                    onChanged: (v) => setState(() => _t.wert = (v * 2).round() / 2),
+                  ),
+                ),
+              ]),
+            Text(
+                tx('Wert so eintragen, wie er im Spiel bei der Truppe steht (z. B. 3 % doppelt zünden, -10 % Wiederbelebung beim Gegner).',
+                    'Enter the value as shown for the troop in the game (e.g. 3% cast twice, -10% enemy revive).'),
+                style: t.textTheme.bodySmall),
           ],
           if (_t.typ == 'normal') ...[
             const SizedBox(height: 12),

@@ -67,7 +67,19 @@ double _elementFaktor(String angreifer, String ziel) => switch (farbVorteil(angr
 /// Zusatzwerte durch die Truppe
 class TruppenWerte {
   final double atk, def, hp, mana, krit;
-  const TruppenWerte({this.atk = 0, this.def = 0, this.hp = 0, this.mana = 0, this.krit = 0});
+
+  /// Fähigkeiten der neuen legendären Truppen (Anteile 0..1)
+  final double wiederbeleben, widerstehen, doppelt, gegnerWiederbeleben;
+  const TruppenWerte(
+      {this.atk = 0,
+      this.def = 0,
+      this.hp = 0,
+      this.mana = 0,
+      this.krit = 0,
+      this.wiederbeleben = 0,
+      this.widerstehen = 0,
+      this.doppelt = 0,
+      this.gegnerWiederbeleben = 0});
 }
 
 /// Was für einen Kämpfer bekannt sein muss
@@ -115,6 +127,8 @@ class Kaempfer {
   final Set<String> passive;
   double schadenGemacht = 0, geheilt = 0;
   int gezuendet = 0;
+  final TruppenWerte truppe;
+  int truppenRevives = 0, talentRevives = 0;
 
   Kaempfer(SimEinheit e, this.seite, this.pos, {Map<String, double> familie = const {}})
       : held = e.held,
@@ -134,7 +148,8 @@ class Kaempfer {
             if (e.aether || (s as Map)['ae'] != 1) (s as Map).cast<String, dynamic>()
         ],
         im = e.held.immun,
-        passive = e.held.passive.toSet();
+        passive = e.held.passive.toSet(),
+        truppe = e.truppe;
 
   String get name => held.nameL;
   double summe(String k) {
@@ -173,6 +188,11 @@ class Kampf {
     for (final k in verteidiger) {
       k.schlag = 1 + r.nextInt(4);
     }
+    for (var i = 0; i < 2; i++) {
+      for (final k in s[1 - i]) {
+        _reviveFaktor[i] *= 1 - k.truppe.gegnerWiederbeleben;
+      }
+    }
     for (final seite in s) {
       for (final k in seite) {
         _passiveAnwenden(k);
@@ -205,6 +225,9 @@ class Kampf {
   }
 
   final _wenigerWiederbeleben = [false, false];
+
+  /// Faktor auf jede Wiederbelebungs-Chance je Seite (Truppen-Fähigkeit des Gegners)
+  final _reviveFaktor = [1.0, 1.0];
 
   void _log(String t) {
     if (mitLog) logbuch.add('$runde: $t');
@@ -308,6 +331,7 @@ class Kampf {
       final alle = z.im['ailments'];
       if (alle != null && r.nextDouble() < alle) return false;
       if (z.klasse == 'monk' && r.nextDouble() < z.talentChance) return false;
+      if (z.truppe.widerstehen > 0 && r.nextDouble() < z.truppe.widerstehen) return false;
       if (k == 'dot') {
         z.fx.removeWhere((e) => e.k == k && e.x == x);
       } else {
@@ -374,9 +398,18 @@ class Kampf {
 
   void _tod(Kaempfer k) {
     final sr = k.fx.where((e) => e.k == 'selfrev').firstOrNull;
-    if (k.klasse == 'fighter' && r.nextDouble() < k.talentChance) {
+    // Kämpfer-Talent: jede weitere Wiederbelebung wird halb so wahrscheinlich (Renewal 2026)
+    if (k.klasse == 'fighter' && r.nextDouble() < k.talentChance * math.pow(0.5, k.talentRevives) * _reviveFaktor[k.seite]) {
+      k.talentRevives++;
       k.hp = 1;
       _log('${_wer(k)} steht wieder auf (Kämpfer-Talent)');
+      return;
+    }
+    if (k.truppe.wiederbeleben > 0 &&
+        r.nextDouble() < k.truppe.wiederbeleben * math.pow(0.5, k.truppenRevives) * _reviveFaktor[k.seite]) {
+      k.truppenRevives++;
+      k.hp = k.maxhp * 0.1;
+      _log('${_wer(k)} steht wieder auf (Truppe)');
       return;
     }
     if (sr != null) {
@@ -459,8 +492,8 @@ class Kampf {
     'dmg', 'dmgf', 'dot', 'st', 'mcut', 'fiend', 'insan', 'dispel', 'cblock', 'bblock', 'sblock', 'silence', 'maxhp', 'stack', 'rvblock',
   };
 
-  void zuenden(Kaempfer k) {
-    if (k.hat('silence')) return;
+  void zuenden(Kaempfer k, {bool nochmal = false}) {
+    if (k.hat('silence') || !k.lebt) return;
     k.mana = 0;
     k.gezuendet++;
     final haupt = _gegner(k).isEmpty ? null : _zielWaehlen(k);
@@ -527,6 +560,11 @@ class Kampf {
       }
     }
     _wiederbeleben(k);
+    // Truppen-Fähigkeit: Spezialfähigkeit zündet ein zweites Mal
+    if (!nochmal && k.truppe.doppelt > 0 && r.nextDouble() < k.truppe.doppelt && !vorbei) {
+      _log('${_wer(k)} zündet ein zweites Mal (Truppe)');
+      zuenden(k, nochmal: true);
+    }
   }
 
   double _spezialSchaden(Kaempfer k, Kaempfer z, double mult,
@@ -662,7 +700,7 @@ class Kampf {
     for (final s in k.sp.where((s) => s['a'] == 'revive')) {
       for (final f in this.s[k.seite]) {
         if (f.lebt) continue;
-        if (r.nextDouble() < _d(s, 'ch', 1)) {
+        if (r.nextDouble() < _d(s, 'ch', 1) * math.pow(0.5, f.wiederbelebt) * _reviveFaktor[f.seite]) {
           f.lebt = true;
           f.hp = f.maxhp * _d(s, 'v') * math.pow(0.5, f.wiederbelebt) * (_wenigerWiederbeleben[f.seite] ? 0.2 : 1);
           f.wiederbelebt++;

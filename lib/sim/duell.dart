@@ -70,6 +70,19 @@ TruppenWerte truppenWerte(EigeneTruppe? t, TruppenWissen? w) {
   }
 
   switch (t.typ) {
+    case 'leg2':
+      final f = math.min(1.0, l / 30);
+      final x = t.wert / 100;
+      return TruppenWerte(
+        atk: 0.27 * f,
+        def: 0.20 * f,
+        hp: 0.25 * f,
+        mana: 0.11 * f,
+        wiederbeleben: t.faehigkeit == 'wiederbeleben' ? x : 0,
+        widerstehen: t.faehigkeit == 'widerstehen' ? x : 0,
+        doppelt: t.faehigkeit == 'doppelt' ? x : 0,
+        gegnerWiederbeleben: t.faehigkeit == 'gegner_wiederbeleben' ? x : 0,
+      );
     case 'leg':
       final f = math.min(1.0, l / 30);
       return TruppenWerte(atk: 0.27 * f, def: 0.20 * f, hp: 0.25 * f, mana: 0.11 * f);

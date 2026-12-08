@@ -217,6 +217,17 @@ class TruppenWissen {
           w += 10;
         }
         w += t.level / 4;
+      case 'leg2':
+        w += 16 + t.level / 4;
+        final x = t.wert;
+        final halten = m == Modus.verteidigung || m == Modus.krieg;
+        w += switch (t.faehigkeit) {
+          'wiederbeleben' => x * (halten ? 1.2 : 0.8),
+          'widerstehen' => x * (halten ? 0.9 : 0.7),
+          'doppelt' => x * 2.5 * (manaGewicht + 0.3),
+          'gegner_wiederbeleben' => x * 0.5,
+          _ => 4,
+        };
       case 'normal':
         w += t.sterne * 2 + t.level / 6;
       default:
@@ -251,6 +262,22 @@ class TruppenWissen {
     if (umgehen > 0) {
       fx.add('bypass');
       texte.add(tx('$umgehen % Boni umgehen', '$umgehen% bypass buffs'));
+    }
+    if (t.typ == 'leg2' && t.faehigkeit != null) {
+      final x = t.wert.toStringAsFixed(t.wert == t.wert.roundToDouble() ? 0 : 1);
+      switch (t.faehigkeit) {
+        case 'wiederbeleben':
+          fx.add('self_revive');
+          texte.add(tx('$x % Wiederbeleben', '$x% revive'));
+        case 'widerstehen':
+          im['ailments'] = t.wert / 100;
+          texte.add(tx('$x % Leiden widerstehen', '$x% resist ailments'));
+        case 'doppelt':
+          texte.add(tx('$x % Fähigkeit doppelt', '$x% special twice'));
+        case 'gegner_wiederbeleben':
+          fx.add('revive_block');
+          texte.add(tx('Gegner-Wiederbelebung -$x %', 'Enemy revive -$x%'));
+      }
     }
     if (t.typ == 'leg') {
       final l = legendaer.where((x) => x.name == t.legName).toList();
