@@ -4,12 +4,16 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../daten/ausbau.dart';
 import '../daten/datenbank.dart';
 import '../daten/gegner_stand.dart';
+import '../daten/sammlung.dart';
 import '../daten/sprache.dart';
+import '../daten/talente.dart';
 import '../daten/team_builder.dart';
 import '../sim/abgleich.dart';
 import '../sim/duell.dart';
+import '../sim/kampf.dart';
 import '../sim/sim_aufbau.dart';
 import 'gegner_held_sheet.dart';
 import 'helden_liste.dart';
@@ -32,6 +36,63 @@ class _DuellSeiteState extends State<DuellSeite> {
   late final List<Held?> _meins = List<Held?>.generate(5, (i) => i < (widget.meins?.length ?? 0) ? widget.meins![i] : null);
   late final List<Held?> _gegner = List<Held?>.generate(5, (i) => i < (widget.gegner?.length ?? 0) ? widget.gegner![i] : null);
   late final Map<int, GegnerStand> _stand = {...?widget.gegnerStand};
+
+  /// Eigene Helden: Ausbau für die Simulation geändert (Level, Limit Break, Talente, Kostüme)
+  final Map<int, GegnerStand> _eigenStand = {};
+
+  GegnerStand _eigenStandVon(int i) {
+    final h = _meins[i]!;
+    return _eigenStand[i] ?? standAusBesitz(SammlungScope.lesen(context), widget.db, h) ?? GegnerStand.standard(h);
+  }
+
+  Future<void> _eigenBearbeiten(int i) async {
+    final h = _meins[i];
+    if (h == null) return;
+    final erg = await gegnerBearbeiten(context, widget.db, h, _eigenStandVon(i), eigen: true);
+    if (erg == null || !mounted) return;
+    if (erg.wechseln) {
+      await _waehle(true, i);
+      return;
+    }
+    final neuH = erg.held ?? h;
+    final st = erg.stand;
+    setState(() {
+      _meins[i] = neuH;
+      if (st != null) _eigenStand[i] = st;
+      _erg = null;
+    });
+    if (erg.speichern && st != null) {
+      final sammlung = SammlungScope.lesen(context);
+      await sammlung.kostuemeSetzen(neuH.basisId, st.kost);
+      for (final v in widget.db.varianten(neuH)) {
+        if (v.id != neuH.id && sammlung.hat(v.id)) await sammlung.entfernen(v.id);
+      }
+      final alt = sammlung.besitz(neuH.id);
+      await sammlung.aktualisieren(Besitz(
+        id: neuH.id,
+        anzahl: alt?.anzahl ?? 1,
+        stufe: st.stufe,
+        level: st.level,
+        lb: st.lb,
+        talent: st.talent,
+        staerke: st.staerke,
+        notiz: alt?.notiz ?? '',
+      ));
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+            content: Text(tx('${neuH.nameL} unter „Meine Helden“ gespeichert', '${neuH.nameL} saved under "My heroes"'))));
+      }
+    }
+  }
+
+  /// Eigenen Helden mit dem eingestellten Ausbau rechnen (Truppe bleibt)
+  SimEinheit _mitStand(SimEinheit e, GegnerStand? st) {
+    if (st == null) return e;
+    final s = simGegnerStand(e.held, st);
+    final w = s.staerke == null ? mitTalentWerten(e.held, s.talent, s.werte(widget.db, e.held)) : s.werte(widget.db, e.held);
+    return SimEinheit(e.held, w.angriff.toDouble(), w.verteidigung.toDouble(), w.leben.toDouble(),
+        talent: s.talent, truppe: e.truppe, aether: s.lb >= 1);
+  }
 
   /// false: du greifst an (Raid/Krieg); true: dein Team verteidigt gegen das andere Team
   late bool _meinTeamVerteidigt = widget.verteidigt;
@@ -88,7 +149,7 @@ class _DuellSeiteState extends State<DuellSeite> {
     if (h == null) return;
     setState(() {
       (mein ? _meins : _gegner)[i] = h;
-      if (!mein) _stand.remove(i);
+      (mein ? _eigenStand : _stand).remove(i);
       _erg = null;
     });
   }
@@ -126,7 +187,9 @@ class _DuellSeiteState extends State<DuellSeite> {
     try {
       final sammlung = SammlungScope.lesen(context);
       final db = widget.db;
-      final eigen = eigeneEinheiten(db, sammlung, meine, modus: _meinTeamVerteidigt ? Modus.verteidigung : Modus.angriff);
+      final roh = eigeneEinheiten(db, sammlung, meine, modus: _meinTeamVerteidigt ? Modus.verteidigung : Modus.angriff);
+      final plaetze = [for (var i = 0; i < 5; i++) if (_meins[i] != null) i];
+      final eigen = [for (var j = 0; j < roh.length; j++) _mitStand(roh[j], _eigenStand[plaetze[j]])];
       final fremd = [for (final g in gegner) gegnerEinheit(db, g.$2, _stand[g.$1])];
       final famEigen = familienWerte(db, meine);
       final famFremd = familienWerte(db, gegner.map((g) => g.$2).toList());
@@ -148,6 +211,14 @@ class _DuellSeiteState extends State<DuellSeite> {
     if (mounted) setState(() => _laeuft = false);
   }
 
+  String _eigenKurz(int i) {
+    final h = _meins[i]!;
+    final st = _eigenStandVon(i);
+    final k = st.kurz(h);
+    final lv = 'Lv ${st.level}';
+    return _eigenStand.containsKey(i) ? '$lv ${k.isEmpty ? '' : '· $k'} ✎' : (k.isEmpty ? lv : '$lv · $k');
+  }
+
   Widget _reihe(bool mein) {
     final liste = mein ? _meins : _gegner;
     final t = Theme.of(context);
@@ -155,12 +226,14 @@ class _DuellSeiteState extends State<DuellSeite> {
       for (var i = 0; i < 5; i++)
         Expanded(
           child: InkWell(
-            onTap: () => liste[i] == null || mein ? _waehle(mein, i) : _gegnerBearbeiten(i),
+            onTap: () => liste[i] == null
+                ? _waehle(mein, i)
+                : (mein ? _eigenBearbeiten(i) : _gegnerBearbeiten(i)),
             onLongPress: liste[i] == null
                 ? null
                 : () => setState(() {
                       liste[i] = null;
-                      if (!mein) _stand.remove(i);
+                      (mein ? _eigenStand : _stand).remove(i);
                       _erg = null;
                     }),
             child: Padding(
@@ -179,6 +252,8 @@ class _DuellSeiteState extends State<DuellSeite> {
                 const SizedBox(height: 4),
                 Text(liste[i]?.nameL ?? _pos[i],
                     maxLines: 1, overflow: TextOverflow.ellipsis, style: t.textTheme.labelSmall, textAlign: TextAlign.center),
+                if (mein && liste[i] != null)
+                  Text(_eigenKurz(i), style: t.textTheme.labelSmall?.copyWith(color: t.colorScheme.primary)),
                 if (!mein && liste[i] != null)
                   Text(_stand[i] == null ? tx('Standard', 'default') : simGegnerStand(liste[i]!, _stand[i]).kurz(liste[i]!),
                       style: t.textTheme.labelSmall?.copyWith(color: t.colorScheme.primary)),
@@ -208,8 +283,10 @@ class _DuellSeiteState extends State<DuellSeite> {
                   _meinTeamVerteidigt
                       ? tx('Antippen: Held wählen bzw. Ausbau einstellen · gedrückt halten: entfernen',
                           'Tap: pick hero or set build · long press: remove')
-                      : tx('Antippen: Held wählen · gedrückt halten: entfernen. Werte, Embleme und Truppen kommen aus deiner Sammlung.',
-                          'Tap: pick hero · long press: remove. Stats, emblems and troops come from your collection.'),
+                      : tx('Antippen: Level, Limit Break, Talente und Kostüme einstellen (auch dauerhaft speicherbar) · leerer Platz: Held wählen · gedrückt halten: entfernen. '
+                              'Ohne Änderung kommen Werte, Embleme und Truppen aus deiner Sammlung.',
+                          'Tap: set level, limit break, talents and costumes (can be saved) · empty slot: pick hero · long press: remove. '
+                              'Unchanged, stats, emblems and troops come from your collection.'),
                   style: t.textTheme.bodySmall),
             ],
           ),
