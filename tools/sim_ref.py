@@ -17,7 +17,7 @@ KACHELN = {"very_fast": 6.5, "fast": 8, "average": 10, "slow": 12, "very_slow": 
            "charge_magic": 5, "charge_ninja": 5, "side_dependent_fast_slow": 8}
 SPUREN = [0, 1, 2, 2, 2, 3, 4]  # Spalte -> Gegnerposition
 BREITE, HOEHE = 7, 5
-DEF_RIESELN = 0.9
+DEF_RIESELN = 1.2
 KI_FOKUS = 0.6  # Anteil der KI-Spezialfähigkeiten, die den schwächsten Helden anvisieren
 TALENT = {"barbarian": 0.06, "cleric": 0.07, "druid": 0.03, "fighter": 0.06, "monk": 0.06, "paladin": 0.05,
           "ranger": 0.05, "rogue": 0.04, "sorcerer": 0.03, "wizard": 0.05}

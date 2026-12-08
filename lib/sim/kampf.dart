@@ -31,7 +31,7 @@ const _spuren = [0, 1, 2, 2, 2, 3, 4]; // Spalte → Gegnerposition
 const _breite = 7, _hoehe = 5;
 
 /// Mana, das jeder Verteidiger pro Zug von selbst bekommt (in Steinen)
-const verteidigungRieseln = 0.9;
+const verteidigungRieseln = 1.2;
 
 /// Anteil der KI-Spezialfähigkeiten, die gezielt den schwächsten Helden treffen
 const kiFokus = 0.6;

@@ -180,7 +180,7 @@ class _DuellSeiteState extends State<DuellSeite> {
                 Text(liste[i]?.nameL ?? _pos[i],
                     maxLines: 1, overflow: TextOverflow.ellipsis, style: t.textTheme.labelSmall, textAlign: TextAlign.center),
                 if (!mein && liste[i] != null)
-                  Text(_stand[i] == null ? tx('Standard', 'default') : '+${_stand[i]!.talent}',
+                  Text(_stand[i] == null ? tx('Standard', 'default') : simGegnerStand(liste[i]!, _stand[i]).kurz(liste[i]!),
                       style: t.textTheme.labelSmall?.copyWith(color: t.colorScheme.primary)),
               ]),
             ),
