@@ -332,6 +332,8 @@ class Kampf {
       if (alle != null && r.nextDouble() < alle) return false;
       if (z.klasse == 'monk' && r.nextDouble() < z.talentChance) return false;
       if (z.truppe.widerstehen > 0 && r.nextDouble() < z.truppe.widerstehen) return false;
+      final res = z.summe('resist');
+      if (res > 0 && r.nextDouble() < res) return false;
       if (k == 'dot') {
         z.fx.removeWhere((e) => e.k == k && e.x == x);
       } else {
@@ -382,6 +384,14 @@ class Kampf {
     z.hp -= menge;
     final gesamt = ab + menge;
     if (quelle != null) quelle.schadenGemacht += gesamt;
+    // „Erhält x % allen Schadens seiner Verbündeten“
+    if (art != 'dot' && art != 'magnet') {
+      for (final m in s[z.seite]) {
+        if (m == z || !m.lebt) continue;
+        final e = m.fx.where((e) => e.k == 'magnet').firstOrNull;
+        if (e != null) _schaden(m, gesamt * e.v, quelle, art: 'magnet');
+      }
+    }
     if (art != 'dot' && z.passive.contains('mana_on_damage_received')) z.mana = math.min(1.0, z.mana + 0.02);
     if (z.hp > 0 && z.hp < z.maxhp * 0.3 && z.passive.contains('heal_mana_on_low_health_once') && !z.fx.any((e) => e.k == 'lowhp')) {
       z.fx.add(SimEffekt('lowhp', 0, 999, true, nd: true));
@@ -448,7 +458,7 @@ class Kampf {
     final f = _freunde(k);
     final spott = g.where((x) => x.hat('taunt')).toList();
     final zufall = z.length > 1 && z.startsWith('r') && int.tryParse(z.substring(1)) != null;
-    if (spott.isNotEmpty && (z == 'ae' || z == 'ne' || z == 'ed' || zufall)) return spott;
+    if (spott.isNotEmpty && (z == 'ae' || z == 'ne' || z == 'ed' || z == 'lo' || zufall)) return spott;
     if (zufall) {
       final n = int.parse(z.substring(1));
       return g.isEmpty ? [] : [for (var i = 0; i < n; i++) g[r.nextInt(g.length)]];
@@ -484,18 +494,42 @@ class Kampf {
         return f.isEmpty ? [] : [f.reduce((a, b) => a.hp / a.maxhp <= b.hp / b.maxhp ? a : b)];
     }
     if (z.startsWith('el:')) return f.where((x) => x.el == z.substring(3)).toList();
+    switch (z) {
+      case 'lo':
+        return g.isEmpty ? [] : [g.reduce((a, b) => a.hp + a.boost <= b.hp + b.boost ? a : b)];
+      case 'mm':
+        return g.isEmpty ? [] : [g.reduce((a, b) => a.mana >= b.mana ? a : b)];
+      case 'aem':
+        return g.where((x) => x.diener.isNotEmpty || x.hat('fiend')).toList();
+    }
+    if (z.startsWith('tel:')) {
+      final farbe = z.substring(4);
+      return [if (haupt != null && haupt.lebt) haupt, ...g.where((x) => x.el == farbe && x != haupt)];
+    }
+    if (z.startsWith('eel:')) return g.where((x) => x.el == z.substring(4)).toList();
     return [];
   }
 
   // ------------------------------------------------------------------ Spezialfähigkeit
   static const _gegenGerichtet = {
     'dmg', 'dmgf', 'dot', 'st', 'mcut', 'fiend', 'insan', 'dispel', 'cblock', 'bblock', 'sblock', 'silence', 'maxhp', 'stack', 'rvblock',
+    'mindless', 'magnet', 'pdmgf', 'bkurz',
   };
 
   void zuenden(Kaempfer k, {bool nochmal = false}) {
     if (k.hat('silence') || !k.lebt) return;
     k.mana = 0;
     k.gezuendet++;
+    // Sinnloser Angriff: statt der eigenen Fähigkeit wird ein Verbündeter getroffen
+    if (k.hat('mindless')) {
+      final f = _freunde(k).where((x) => x != k).toList();
+      if (f.isNotEmpty) {
+        final z = f[r.nextInt(f.length)];
+        _log('${_wer(k)} greift sinnlos ${_wer(z)} an');
+        _schaden(z, simRoh(k.atk, z.verteidigung()) * 3 * 0.9 * 2.0, k);
+      }
+      return;
+    }
     final haupt = _gegner(k).isEmpty ? null : _zielWaehlen(k);
     final flags = <String, double>{
       for (final s in k.sp)
@@ -513,12 +547,14 @@ class Kampf {
         if (s['a'] == 'dmgx') _s(s, 'el'): _d(s, 'v', 1),
     };
     final exe = k.sp.where((s) => s['a'] == 'exe').firstOrNull;
+    final bed = k.sp.where((s) => s['a'] == 'dmgbed').toList();
+    final kritFaehig = flags.containsKey('crit');
     final acc = k.summe('acc');
     final getroffen = <Kaempfer, bool>{};
     _log('${_wer(k)} zündet${haupt != null ? ' auf ${_wer(haupt)}' : ''}');
     for (final st in k.sp) {
       final a = _s(st, 'a');
-      if (a == 'flag' || a == 'dmgx' || a == 'exe' || a == 'onkill') continue;
+      if (a == 'flag' || a == 'dmgx' || a == 'exe' || a == 'onkill' || a == 'dmgbed') continue;
       if (statusGesperrt && !(a == 'dmg' || a == 'dmgf' || a == 'heal' || a == 'healf')) continue;
       var ziele = _ziele(k, _s(st, 'z', 't'), haupt);
       if (wahnsinn && (a == 'dmg' || a == 'dmgf' || a == 'dot' || a == 'fiend' || (a == 'st' && _d(st, 'v') < 0))) {
@@ -540,7 +576,7 @@ class Kampf {
           });
           if (!tr) continue;
         }
-        _schritt(k, st, z, haupt: haupt, bypass: bypass, extra: extra, exe: exe);
+        _schritt(k, st, z, haupt: haupt, bypass: bypass, extra: extra, exe: exe, bed: bed, krit: kritFaehig);
       }
     }
     for (final s in k.sp.where((s) => s['a'] == 'onkill')) {
@@ -567,9 +603,30 @@ class Kampf {
     }
   }
 
+  bool _hatSchutz(Kaempfer z) =>
+      z.diener.isNotEmpty || z.fx.any((e) => e.gut && (e.k == 'def' || e.k == 'dmgin' || e.k == 'dodge' || e.k == 'spdef' || e.k == 'taunt'));
+
   double _spezialSchaden(Kaempfer k, Kaempfer z, double mult,
-      {bool bypass = false, Map<String, double> extra = const {}, Map<String, dynamic>? exe}) {
-    if (exe != null && z.hp / z.maxhp < _d(exe, 'th')) mult = _d(exe, 'v');
+      {bool bypass = false,
+      Map<String, double> extra = const {},
+      Map<String, dynamic>? exe,
+      List<Map<String, dynamic>> bed = const [],
+      bool krit = false}) {
+    if (exe != null) {
+      final th = _d(exe, 'th');
+      // positive Schwelle: „unter x % Leben“, negative: „über x % Leben“
+      if ((th >= 0 && z.hp / z.maxhp < th) || (th < 0 && z.hp / z.maxhp > -th)) mult = _d(exe, 'v');
+    }
+    for (final b in bed) {
+      if (_s(b, 'k') == 'schutz' && _hatSchutz(z)) {
+        mult = _i(b, 'rel', 0) == 1 ? mult * (1 + _d(b, 'v')) : math.max(mult, _d(b, 'v'));
+      } else if (_s(b, 'k') == 'zusatz') {
+        mult *= 1 + _d(b, 'v') + _d(b, 'f') * z.mana;
+      }
+    }
+    if (krit && r.nextDouble() < k.krit + k.summe('crit')) mult *= 1.5;
+    // Verteidigung gegen Spezialfähigkeiten
+    mult *= math.max(0.2, 1 - z.summe('spdef'));
     var el = _elementFaktor(k.el, z.el);
     if (extra.containsKey(z.el) && el < 2) el = 1 + extra[z.el]!;
     final fakt = 3 * (k.seite == 1 ? 1.1 : 0.9);
@@ -578,9 +635,10 @@ class Kampf {
     return simRoh(k.atk, z.verteidigung(bypass: bypass)) * fakt * mult * el * mehr * (0.97 + 0.06 * r.nextDouble());
   }
 
-  void _trefferSpezial(Kaempfer k, Kaempfer z, double mult, bool bypass, Map<String, double> extra, Map<String, dynamic>? exe) {
+  void _trefferSpezial(Kaempfer k, Kaempfer z, double mult, bool bypass, Map<String, double> extra, Map<String, dynamic>? exe,
+      {List<Map<String, dynamic>> bed = const [], bool krit = false}) {
     if (!z.lebt) return;
-    final dmg = _spezialSchaden(k, z, mult, bypass: bypass, extra: extra, exe: exe);
+    final dmg = _spezialSchaden(k, z, mult, bypass: bypass, extra: extra, exe: exe, bed: bed, krit: krit);
     final echt = _schaden(z, dmg, k);
     for (final s in k.sp.where((s) => s['a'] == 'steal')) {
       for (final f in _ziele(k, _s(s, 'z', 'c'), null)) {
@@ -592,9 +650,14 @@ class Kampf {
   }
 
   void _schritt(Kaempfer k, Map<String, dynamic> st, Kaempfer z,
-      {Kaempfer? haupt, bool bypass = false, Map<String, double> extra = const {}, Map<String, dynamic>? exe}) {
+      {Kaempfer? haupt,
+      bool bypass = false,
+      Map<String, double> extra = const {},
+      Map<String, dynamic>? exe,
+      List<Map<String, dynamic>> bed = const [],
+      bool krit = false}) {
     final a = _s(st, 'a');
-    final n = _i(st, 'n');
+    final n = math.max(1, _i(st, 'n') - _i(st, 'spaet', 0));
     final nd = _i(st, 'nd', 0) == 1;
     switch (a) {
       case 'dmg':
@@ -605,7 +668,7 @@ class Kampf {
           }
           return;
         }
-        _trefferSpezial(k, z, mult, bypass, extra, exe);
+        _trefferSpezial(k, z, mult, bypass, extra, exe, bed: bed, krit: krit);
       case 'dmgf':
         _schaden(z, _d(st, 'v') * (k.seite == 1 ? 1.1 : 0.9), k);
       case 'heal':
@@ -619,6 +682,7 @@ class Kampf {
         final v = _d(st, 'v') * (a == 'hotp' ? z.maxhp : 1);
         _effekt(z, 'hot', v / math.max(1, n), n, true, nd: nd, x: _i(st, 'b', 0));
       case 'st':
+        if (_s(st, 'bed') == 'schutz' && !_hatSchutz(z)) return;
         final v = _d(st, 'v');
         final k2 = _s(st, 'k');
         final gut = k2 == 'bypass' ? true : (k2 == 'dmgin' || k2 == 'dotin' ? v < 0 : v > 0);
@@ -629,7 +693,9 @@ class Kampf {
       case 'dispel':
         final schutz = z.im['dispel'];
         if (z.hat('dprot') || (schutz != null && r.nextDouble() < schutz)) return;
-        final weg = z.fx.where((e) => e.gut && !e.nd && e.x != 'stack').toList();
+        var weg = z.fx.where((e) => e.gut && !e.nd && e.x != 'stack').toList();
+        final anz = _i(st, 'anz', 0);
+        if (anz > 0 && weg.length > anz) weg = weg.sublist(weg.length - anz); // nur die neuesten
         z.fx.removeWhere((e) => weg.contains(e));
         if (_i(st, 'steal', 0) == 1) {
           for (final e in weg) {
@@ -638,9 +704,16 @@ class Kampf {
         }
       case 'cleanse':
         if (z.hat('cblock')) return;
-        z.fx.removeWhere((e) => !e.gut && !e.nd);
-        z.wahnsinn = 0;
+        final anz = _i(st, 'anz', 0);
+        if (anz > 0) {
+          final schlecht = z.fx.where((e) => !e.gut && !e.nd && e.x != 'stack').toList();
+          z.fx.removeWhere((e) => schlecht.reversed.take(anz).contains(e));
+        } else {
+          z.fx.removeWhere((e) => !e.gut && !e.nd);
+          z.wahnsinn = 0;
+        }
       case 'mcut':
+        if (z.hat('mimmun')) return;
         final schutz = z.im['mana_cut'];
         if (schutz != null && r.nextDouble() < schutz) return;
         if (z.klasse == 'cleric' && r.nextDouble() < z.talentChance) return;
@@ -660,15 +733,19 @@ class Kampf {
       case 'silence':
       case 'rvblock':
         if ((a == 'silence' || a == 'sblock') && z.klasse == 'cleric' && r.nextDouble() < z.talentChance) return;
+        if ((a == 'silence' || a == 'sblock') && z.hat('simmun')) return;
         _effekt(z, a, 1, n, false, nd: nd);
       case 'minion':
+        if (z.hat('mblock')) return;
         z.diener.add(_Diener(k.maxhp * _d(st, 'v'), k.atk * _d(st, 'atk', 0.1)));
         while (z.diener.length > 3) {
           z.diener.removeAt(0);
         }
       case 'mdestroy':
+        if (_i(st, 'steal', 0) == 1 && z.diener.isNotEmpty) k.diener.addAll(z.diener.take(3 - k.diener.length));
         z.diener.clear();
       case 'fiend':
+        if (z.hat('mblock')) return;
         _effekt(z, 'fiend', simRoh(k.atk, z.verteidigung()) * _d(st, 'v'), 99, false, x: z.maxhp * 0.2);
       case 'share':
         _effekt(z, 'dmgin', -0.15, n, true);
@@ -693,6 +770,38 @@ class Kampf {
         z.flach[k2] = (z.flach[k2] ?? 0) + _d(st, 'v');
       case 'selfrev':
         _effekt(z, 'selfrev', _d(st, 'v'), n, true, nd: true);
+      case 'cleanseot':
+        _effekt(z, 'cleanseot', 1, n, true, nd: nd);
+      case 'healspaet':
+        _effekt(z, 'healspaet', _d(st, 'v') * (1 + k.heilBonus), n, true, nd: nd);
+      case 'pdmg':
+        // Wiederkehrender Schaden des Zaubernden (z. B. Astralstrahl, Rachegeist)
+        _effekt(k, 'pdmg', _d(st, 'v'), n, true, nd: true, x: (k, _i(st, 'anz', 1), _d(st, 'maxhp'), _i(st, 'dispel', 0) == 1));
+      case 'pdmgf':
+        _effekt(z, 'pdmgf', _d(st, 'v'), math.max(1, _i(st, 'spaet', 2)), z.seite == k.seite ? false : false, nd: true);
+      case 'mindless':
+        _effekt(z, 'mindless', 1, n, false, nd: nd);
+      case 'mblock':
+        _effekt(z, 'mblock', 1, n, z.seite == k.seite, nd: nd);
+      case 'mimmun':
+      case 'simmun':
+        _effekt(z, a, 1, n, true, nd: nd);
+      case 'magnet':
+        _effekt(z, 'magnet', _d(st, 'v'), n, false, nd: nd);
+      case 'boostp':
+        _heilen(z, z.maxhp * _d(st, 'v'), boost: true, quelle: k);
+      case 'bkurz':
+        for (final e in z.fx.where((e) => e.gut && e.x != 'stack')) {
+          e.n -= _i(st, 'v', 1);
+        }
+        z.fx.removeWhere((e) => e.n <= 0);
+      case 'lkurz':
+        for (final e in z.fx.where((e) => !e.gut && e.x != 'stack')) {
+          e.n -= _i(st, 'v', 1);
+        }
+        z.fx.removeWhere((e) => e.n <= 0);
+      case 'mtick':
+        _effekt(z, 'mtick', _d(st, 'v'), n, true, nd: nd);
     }
   }
 
@@ -726,6 +835,27 @@ class Kampf {
             _heilen(k, e.v, boost: e.x == 1);
           case 'mregen':
             k.mana = math.min(1.0, k.mana + e.v / k.tiles * _manaFaktor(k));
+          case 'mtick':
+            k.mana = math.min(1.0, k.mana + e.v);
+          case 'cleanseot':
+            if (!k.hat('cblock')) k.fx.removeWhere((x) => !x.gut && !x.nd && x.x != 'stack');
+          case 'healspaet':
+            if (e.n == 1) _heilen(k, e.v);
+          case 'pdmgf':
+            if (e.n == 1) _schaden(k, e.v, null, art: 'dot');
+          case 'pdmg':
+            final (Kaempfer quelle, int anz, double maxhp, bool bannt) = e.x as (Kaempfer, int, double, bool);
+            for (var i = 0; i < anz; i++) {
+              final g = _gegner(quelle);
+              if (g.isEmpty) break;
+              final z = g[r.nextInt(g.length)];
+              _schaden(z, simRoh(quelle.atk, z.verteidigung()) * 3 * (quelle.seite == 1 ? 1.1 : 0.9) * e.v, quelle);
+              if (maxhp > 0 && z.lebt) {
+                z.maxhp = math.max(z.maxhp * 0.3, z.maxhp - maxhp);
+                z.hp = math.min(z.hp, z.maxhp);
+              }
+              if (bannt && z.lebt && !z.hat('dprot')) z.fx.removeWhere((x) => x.gut && !x.nd && x.x != 'stack');
+            }
         }
       }
       for (final e in k.fx) {
@@ -913,6 +1043,9 @@ class Kampf {
       if (k.klasse == 'barbarian' && r.nextDouble() < k.talentChance) _effekt(z, 'dot', dmg * 0.6 / 5, 5, false, x: 'bleed');
     }
   }
+
+  /// Für Tests: Zugende einer Seite (Effekte ticken)
+  void spielenEinenZugEnde(int seite) => _ticken(seite);
 
   /// Ganzen Kampf spielen. true = Angreifer gewinnt.
   bool spielen() {

@@ -12,6 +12,7 @@ import 'meine_teams_seite.dart';
 import 'pull_seite.dart';
 import 'chat_tool_seite.dart';
 import 'duell_seite.dart';
+import 'verteidigung_check_seite.dart';
 import 'gegner_seite.dart';
 import 'event_helfer_seite.dart';
 import 'held_analyse_seite.dart';
@@ -136,6 +137,13 @@ class TeamsBereich extends StatelessWidget {
           tx('Dein Team gegen ein Gegnerteam: hunderte Kämpfe Zug für Zug durchgespielt – Siegchance, wer was leistet, Beispielkampf.',
               'Your team vs an enemy team: hundreds of fights played turn by turn – win chance, who does what, example fight.'),
           () => DuellSeite(db: db),
+        ),
+        _Eintrag(
+          Icons.shield,
+          tx('Verteidigungs-Check', 'Defense check'),
+          tx('Deine Verteidigung gegen 8 starke Angriffsteams im Simulator: wie oft sie hält, wer die Schwachstelle ist, beste Aufstellung.',
+              'Your defense against 8 strong attack teams in the simulator: how often it holds, the weak spot, best formation.'),
+          () => VerteidigungsCheckSeite(db: db),
         ),
         _Eintrag(
           Icons.emoji_events,

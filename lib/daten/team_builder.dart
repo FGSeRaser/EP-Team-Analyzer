@@ -1131,7 +1131,7 @@ class TeamBuilder {
     return (100 / (1 + math.exp(-l))).round().clamp(3, 97);
   }
 
-  TeamVorschlag erklaere(List<Held> t, Modus m, {String? titanFarbe, List<Held> gegner = const []}) {
+  TeamVorschlag erklaere(List<Held> t, Modus m, {String? titanFarbe, List<Held> gegner = const [], List<Held>? feste}) {
     final gut = <String>[];
     final schlecht = <String>[];
     int? ch;
@@ -1174,7 +1174,7 @@ class TeamBuilder {
       for (final h in t)
         h.id: (zuordnung[h.id] ?? const []).isEmpty ? rollenName(hauptRolle(h)) : zuordnung[h.id]!.join(' · '),
     };
-    final helden = m == Modus.verteidigung ? aufstellen(t) : zuendReihenfolge(t, m);
+    final helden = feste ?? (m == Modus.verteidigung ? aufstellen(t) : zuendReihenfolge(t, m));
     return TeamVorschlag(helden, teamWert(t, m, titanFarbe: titanFarbe, gegner: gegner),
         chance: ch,
         staerken: gut,
@@ -1233,6 +1233,25 @@ class TeamBuilder {
       }
     }
     return w;
+  }
+
+  /// Die [k] besten Aufstellungen nach Regeln (für den Simulator-Vergleich)
+  List<List<Held>> aufstellungenTop(List<Held> t, int k) {
+    if (t.length != 5) return [t];
+    final alle = <(List<Held>, double)>[];
+    void perm(List<Held> rest, List<Held> bisher) {
+      if (rest.isEmpty) {
+        alle.add(([...bisher], aufstellungsWert(bisher)));
+        return;
+      }
+      for (var i = 0; i < rest.length; i++) {
+        perm([...rest.take(i), ...rest.skip(i + 1)], [...bisher, rest[i]]);
+      }
+    }
+
+    perm(t, []);
+    alle.sort((x, y) => y.$2.compareTo(x.$2));
+    return [for (final x in alle.take(k)) x.$1];
   }
 
   /// Verteidigung: alle 120 Aufstellungen durchrechnen und die beste nehmen

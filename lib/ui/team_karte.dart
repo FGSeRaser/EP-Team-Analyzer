@@ -11,6 +11,7 @@ import '../daten/truppen_besitz.dart';
 import 'held_detail.dart';
 import 'team_check.dart';
 import 'duell_seite.dart';
+import 'verteidigung_check_seite.dart';
 import 'widgets.dart';
 
 Color chancenFarbe(int c) => c >= 65
@@ -35,6 +36,9 @@ class TeamKarte extends StatelessWidget {
 
   /// Siegchance laut Kampfsimulator (ersetzt die Schätzung)
   final int? simChance;
+
+  /// Erklärung zur Simulator-Prüfung (gegen wen, wo es schwer wird)
+  final String? simInfo;
   const TeamKarte(
       {super.key,
       required this.db,
@@ -43,7 +47,8 @@ class TeamKarte extends StatelessWidget {
       this.positionen = false,
       this.modus,
       this.onSimulieren,
-      this.simChance});
+      this.simChance,
+      this.simInfo});
 
   static List<String> get _pos => [
         tx('Flanke', 'Flank'),
@@ -76,11 +81,13 @@ class TeamKarte extends StatelessWidget {
               tooltip: tx('Kampf simulieren', 'Simulate battle'),
               icon: const Icon(Icons.sports_kabaddi),
               onPressed: onSimulieren ??
-                  () => duellOeffnen(context, db, meins: v.helden, verteidigt: modus == Modus.verteidigung),
+                  () => modus == Modus.verteidigung && v.helden.length == 5
+                      ? verteidigungPruefen(context, db, v.helden)
+                      : duellOeffnen(context, db, meins: v.helden),
             ),
             if (simChance != null)
               Tooltip(
-                message: tx('Siegchance im Kampfsimulator (200 Kämpfe)', 'Win chance in the battle simulator (200 fights)'),
+                message: simInfo ?? tx('Siegchance im Kampfsimulator', 'Win chance in the battle simulator'),
                 child: Container(
                   padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                   decoration: BoxDecoration(
@@ -107,6 +114,15 @@ class TeamKarte extends StatelessWidget {
                     style: t.textTheme.titleMedium?.copyWith(color: chancenFarbe(v.chance!))),
               ),
           ]),
+          if (simInfo != null && simInfo!.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Icon(Icons.sports_kabaddi, size: 16, color: t.colorScheme.primary),
+                const SizedBox(width: 6),
+                Expanded(child: Text(simInfo!, style: t.textTheme.bodySmall)),
+              ]),
+            ),
           const SizedBox(height: 10),
           Row(children: [
             for (var i = 0; i < v.helden.length; i++)

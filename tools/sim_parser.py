@@ -21,6 +21,9 @@ ELEMENT = {"fire": "rot", "ice": "blau", "nature": "gruen", "holy": "gelb", "dar
 
 ZIELE = [
     (r"the target and nearby enemies", "tn"),
+    (r"the target and all (fire|ice|nature|holy|dark) enemies", "tel"),
+    (r"all (fire|ice|nature|holy|dark) enemies", "eel"),
+    (r"all enemies who own a minion or a fiend", "aem"),
     (r"the target and nearby allies", "tna"),
     (r"the enemies on the edges of the enemy formation", "ed"),
     (r"(?:the )?caster and nearby allies", "cn"),
@@ -43,6 +46,8 @@ STATS = [
     (r"defense against (fire|ice|nature|holy|dark)", "edef"),
     (r"attack against (fire|ice|nature|holy|dark)", "eatk"),
     (r"normal attack", "natk"),
+    (r"special skill damage", "spdmg"),
+    (r"for all healing received|for any healing received|healing received", "healin"),
     (r"mana generation", "mana"),
     (r"critical chance", "crit"),
     (r"dodge chance|chance to dodge(?: special skills)?", "dodge"),
@@ -65,6 +70,8 @@ def ziel(text):
                 return "r" + m.group(1)
             if key == "el":
                 return "el:" + ELEMENT[m.group(1)]
+            if key in ("tel", "eel"):
+                return key + ":" + ELEMENT[m.group(1)]
             return key
     return None
 
@@ -105,6 +112,7 @@ def ohne_klammern(t):
 
 
 def saetze(t):
+    t = re.sub(r"\s*\[\*+\]\s*", ". ", t).strip(". ")
     teile = re.split(r"(?<=[.!])\s+(?=[A-Z\[])", t)
     return [s.strip().rstrip(".").strip() for s in teile if s.strip().rstrip(".").strip()]
 
@@ -539,7 +547,7 @@ def muster_liste():
         z = ziel(m[1])
         if not z:
             return None
-        CTX["fiend"] = {"a": "fiend", "z": z, "v": 2.0}
+        CTX["fiend"] = {"a": "fiend", "z": z, "v": 0.6}
         return [CTX["fiend"]]
 
     @regel(rf"^the fiend damages (?:the enemy|its target) with {N}% attack every turn")
@@ -681,6 +689,613 @@ def muster_liste():
         z = ziel(m[1])
         return z and [{"a": "dot", "z": z, "k": DOT_ART.get(m[3].lower(), "other"), "v": zahl(m[2]), "n": int(zahl(m[4]))}]
 
+    # ================= Erweiterung 2 (häufige Sätze neuer Helden) =================
+    @regel(rf"^deals {N}% damage to the target and (?:one|1) random enemy")
+    def _(m):
+        return [{"a": "dmg", "z": "t", "v": zahl(m[1]) / 100}, {"a": "dmg", "z": "r1", "v": zahl(m[1]) / 100}]
+
+    @regel(rf"^deals {N}% damage to a random enemy")
+    def _(m):
+        return [{"a": "dmg", "z": "r1", "v": zahl(m[1]) / 100}]
+
+    @regel(rf"^deals {N}% damage to the enemy with the lowest remaining (?:hp|health)")
+    def _(m):
+        return [{"a": "dmg", "z": "lo", "v": zahl(m[1]) / 100}]
+
+    @regel(rf"^deals {N}% damage to {Z} and inflicts {N} insanity on them")
+    def _(m):
+        z = ziel(m[2])
+        return z and [{"a": "dmg", "z": z, "v": zahl(m[1]) / 100}, {"a": "insan", "z": z, "v": zahl(m[3])}]
+
+    @regel(rf"^deals {N}% damage against enemies with any defensive buffs, minions or mega minions")
+    def _(m):
+        return [{"a": "dmgbed", "k": "schutz", "v": zahl(m[1]) / 100}]
+
+    @regel(rf"^enemies with any defensive buffs, minions or mega minions receive -?{N}% defense for {N} turns")
+    def _(m):
+        return [{"a": "st", "z": "ae", "k": "def", "v": -zahl(m[1]) / 100, "n": int(zahl(m[2])), "bed": "schutz"}]
+
+    @regel(rf"^if the target has more than {N}% health remaining, deals {N}% damage instead")
+    def _(m):
+        return [{"a": "exe", "th": -zahl(m[1]) / 100, "v": zahl(m[2]) / 100}]
+
+    @regel(rf"^deals extra damage if the target is (fire|ice|nature|holy|dark)")
+    def _(m):
+        return [{"a": "dmgx", "el": ELEMENT[m[1].lower()], "v": 1.0}]
+
+    @regel(rf"^all hit targets (?:receive|get) {N} ([a-z]+) damage over {N} turns")
+    def _(m):
+        return [{"a": "dot", "z": CTX.get("letztesZiel", "t"), "k": DOT_ART.get(m[2].lower(), "other"), "v": zahl(m[1]), "n": int(zahl(m[3]))}]
+
+    @regel(rf"^all hit targets get {N} insanity")
+    def _(m):
+        return [{"a": "insan", "z": CTX.get("letztesZiel", "t"), "v": zahl(m[1])}]
+
+    @regel(rf"^(?:increases the mana of {Z} by|{Z} gains?) {N}%(?: mana)?$")
+    def _(m):
+        z = ziel(m[1] or m[2])
+        return z and [{"a": "mgain", "z": z, "v": zahl(m[3]) / 100}]
+
+    @regel(rf"^after the special skill has been cast, increases the mana of the caster by {N}%")
+    def _(m):
+        return [{"a": "mgain", "z": "c", "v": zahl(m[1]) / 100}]
+
+    @regel(rf"^reduces the mana of the enemy with the most mana by {N}%")
+    def _(m):
+        return [{"a": "mcut", "z": "mm", "v": zahl(m[1]) / 100}]
+
+    @regel(rf"^reduces the mana of all other enemies by {N}%")
+    def _(m):
+        return [{"a": "mcut", "z": "ne", "v": zahl(m[1]) / 100}]
+
+    @regel(rf"^(?:safely )?cleanses? status ailments from {Z} at the end of each turn for {N} turns")
+    def _(m):
+        z = ziel(m[1])
+        return z and [{"a": "cleanseot", "z": z, "n": int(zahl(m[2]))}]
+
+    @regel(rf"^(?:safely )?cleanses? (?:the latest|the newest|{N}) (?:cleansable )?status ailments? from {Z}")
+    def _(m):
+        z = ziel(m[2])
+        return z and [{"a": "cleanse", "z": z, "anz": int(zahl(m[1])) if m[1] else 1}]
+
+    @regel(rf"^lifts the latest cleansable status ailment from {Z}")
+    def _(m):
+        z = ziel(m[1])
+        return z and [{"a": "cleanse", "z": z, "anz": 1}]
+
+    @regel(rf"^(?:safely )?dispels? (?:{N}|the latest|the newest) (?:dispellable )?(?:status effect )?buffs? from {Z}")
+    def _(m):
+        z = ziel(m[2])
+        return z and [{"a": "dispel", "z": z, "anz": int(zahl(m[1])) if m[1] else 1}]
+
+    @regel(rf"^(?:safely )?dispels? (?:status effect |all dispellable )?buffs from {Z}")
+    def _(m):
+        z = ziel(m[1])
+        return z and [{"a": "dispel", "z": z}]
+
+    @regel(rf"^{Z} recovers? {N} (?:health|hp) after {N} turns?")
+    def _(m):
+        z = ziel(m[1])
+        return z and [{"a": "healspaet", "z": z, "v": zahl(m[2]), "n": int(zahl(m[3]))}]
+
+    @regel(rf"^wild: for {N} turns, {Z} either regenerate {N} hp or receive {N} boosted health each turn")
+    def _(m):
+        z = ziel(m[2])
+        n = int(zahl(m[1]))
+        return z and [{"a": "hot", "z": z, "v": (zahl(m[3]) + zahl(m[4])) / 2 * n, "n": n, "b": 1}]
+
+    @regel(rf"^at the end of each turn, {Z} shoots? an? [a-z' ]+ at a random enemy for {N} turns")
+    def _(m):
+        CTX["periodisch"] = {"a": "pdmg", "z": "r1", "v": 1.0, "n": int(zahl(m[2])),
+                             "anz": 3 if ziel(m[1]) in ("cn", "aa") else 1}
+        return [CTX["periodisch"]]
+
+    @regel(rf"^each [a-z' ]+ deals {N}% damage$")
+    def _(m):
+        p = CTX.get("periodisch")
+        if p is None:
+            return None
+        p["v"] = zahl(m[1]) / 100
+        return []
+
+    @regel(rf"^each [a-z' ]+ reduces the max health of the hit enemy by {N}")
+    def _(m):
+        p = CTX.get("periodisch")
+        if p is None:
+            return None
+        p["maxhp"] = zahl(m[1])
+        return []
+
+    @regel(rf"^the caster shifts into [a-z ]*ghost form for {N} turns")
+    def _(m):
+        CTX["geist"] = int(zahl(m[1]))
+        return [{"a": "st", "z": "c", "k": "dodge", "v": 0.9, "n": int(zahl(m[1])), "nd": 1}]
+
+    @regel(rf"^at the end of each turn, [a-z ]+ deals {N}% damage to a random enemy( and dispels buffs from them)?")
+    def _(m):
+        r = [{"a": "pdmg", "z": "r1", "v": zahl(m[1]) / 100, "n": CTX.get("geist", 2), "anz": 1}]
+        if m[2]:
+            r[0]["dispel"] = 1
+        return r
+
+    @regel(rf"^each turn, [a-z ]+ deals {N} damage to the afflicted enem(?:y|ies) and {N} damage to nearby enemies")
+    def _(m):
+        return [{"a": "dot", "z": "t", "k": "other", "v": zahl(m[1]) * 3, "n": 3},
+                {"a": "dot", "z": "n", "k": "other", "v": zahl(m[2]) * 3, "n": 3}]
+
+    @regel(rf"^{Z} automatically casts (?:shifting )?mindless attack on a random ally when mana is full at the start of a turn during {N} turns")
+    def _(m):
+        z = ziel(m[1])
+        return z and [{"a": "mindless", "z": z, "n": int(zahl(m[2]))}]
+
+    @regel(rf"^{Z} (?:resists?|are immune to) new (?:minions|fiends)(?: and mega (?:minions|fiends))? for {N} turns")
+    def _(m):
+        z = ziel(m[1])
+        return z and [{"a": "mblock", "z": z, "n": int(zahl(m[2]))}]
+
+    @regel(rf"^{Z} (?:are|is) immune to new negative mana effects for {N} turns")
+    def _(m):
+        z = ziel(m[1])
+        return z and [{"a": "mimmun", "z": z, "n": int(zahl(m[2]))}]
+
+    @regel(rf"^{Z} (?:are|is) immune to new effects that prevent the use of special skills for {N} turns")
+    def _(m):
+        z = ziel(m[1])
+        return z and [{"a": "simmun", "z": z, "n": int(zahl(m[2]))}]
+
+    @regel(rf"^{Z} (?:have|has) a {N}% chance to drop any received damage to {N} for {N} turns")
+    def _(m):
+        z = ziel(m[1])
+        return z and [{"a": "st", "z": z, "k": "dmgin", "v": -zahl(m[2]) / 100 * 0.95, "n": int(zahl(m[4]))}]
+
+    @regel(rf"^for {N} turns, the target receives {N}% of all damage dealt to their allies")
+    def _(m):
+        return [{"a": "magnet", "z": "t", "v": zahl(m[2]) / 100, "n": int(zahl(m[1]))}]
+
+    @regel(rf"^the caster counterattacks a random enemy with {N}% of the damage received for {N} turns")
+    def _(m):
+        return [{"a": "counter", "z": "c", "v": zahl(m[1]) / 100, "n": int(zahl(m[2]))}]
+
+    @regel(rf"^ransacks the target, stealing {N} health and a buff")
+    def _(m):
+        return [{"a": "dmgf", "z": "t", "v": zahl(m[1])}, {"a": "healf", "z": "c", "v": zahl(m[1])},
+                {"a": "dispel", "z": "t", "anz": 1, "steal": 1}]
+
+    @regel(rf"^after {N} turns?,? the target gets paralyzed for {N} turns")
+    def _(m):
+        return [{"a": "silence", "z": "t", "n": int(zahl(m[1])) + int(zahl(m[2])), "spaet": int(zahl(m[1]))}]
+
+    @regel(rf"^{Z} gets? (?:stunned|paralyzed|frozen|petrified) for {N} turns")
+    def _(m):
+        z = ziel(m[1])
+        return z and [{"a": "silence", "z": z, "n": int(zahl(m[2]))}]
+
+    @regel(rf"^the target falls into deep sleep and receives {N}% increased damage while in deep sleep")
+    def _(m):
+        return [{"a": "silence", "z": "t", "n": 2}, {"a": "st", "z": "t", "k": "dmgin", "v": zahl(m[1]) / 100, "n": 2}]
+
+    @regel(rf"^all allies get a [a-z ]+ward for {N} turns, that reduces incoming special skill damage by up to -?{N}")
+    def _(m):
+        return [{"a": "st", "z": "aa", "k": "dmgin", "v": -0.25, "n": int(zahl(m[1]))}]
+
+    @regel(rf"^reduces damage by additional {N}% when the attacker is of the (fire|ice|nature|holy|dark) element")
+    def _(m):
+        return []
+
+    @regel(rf"^steals all minions or a mega minion from the target")
+    def _(m):
+        return [{"a": "mdestroy", "z": "t", "steal": 1}]
+
+    @regel(rf"^deals {N} extra damage if the target has boosted health")
+    def _(m):
+        return []
+
+    @regel(rf"^damage is increased against targets with boosted health, minions or a mega minion")
+    def _(m):
+        return [{"a": "dmgbed", "k": "schutz", "v": 0.3, "rel": 1}]
+
+    @regel(rf"^(?:the )?(?:attack|counterattack damage) increases by {N}% each turn, up to {N}%")
+    def _(m):
+        return []
+
+    @regel(rf"^stack ?: each hit increases all damage the target receives by {N}%")
+    def _(m):
+        return [{"a": "stack", "z": "t", "k": "dmgin", "v": zahl(m[1]) / 100, "max": 10, "x": 1}]
+
+    @regel(rf"^stack ?: the caster gets {N}% attack against the weaker element")
+    def _(m):
+        return [{"a": "stack", "z": "c", "k": "atk", "v": zahl(m[1]) / 100 * 0.5, "max": 10, "x": 1}]
+
+    @regel(rf"^element link summons an? [a-z' ]*(mega )?minion for all (fire|ice|nature|holy|dark) allies with {N}% hp and {N}% attack")
+    def _(m):
+        return [{"a": "minion", "z": "el:" + ELEMENT[m[2].lower()], "v": zahl(m[3]) / 100, "atk": zahl(m[4]) / 100, "mega": 1 if m[1] else 0}]
+
+    @regel(rf"^deals additional {N}% damage (?:per|for each) [a-z ]+, up to {N}% damage in total")
+    def _(m):
+        return [{"a": "dmgbed", "k": "zusatz", "v": zahl(m[2]) / 100 * 0.4}]
+
+    @regel(rf"^the (?:more|less) mana the enemies have, the more damage they will receive, up to {N}%")
+    def _(m):
+        return [{"a": "dmgbed", "k": "zusatz", "v": 0.0, "f": zahl(m[1]) / 100 * 0.5}]
+
+    @regel(rf"^casts full removal on the caster")
+    def _(m):
+        return [{"a": "cleanse", "z": "c"}]
+
+    @regel(rf"^{Z} gets? {N}% (defense|attack) against special skills for {N} turns")
+    def _(m):
+        z = ziel(m[1])
+        return z and [{"a": "st", "z": z, "k": "spdef", "v": zahl(m[2]) / 100, "n": int(zahl(m[4]))}]
+
+    @regel(rf"^{Z} gets? -?{N}% defense against special skills(?: for {N} turns)?")
+    def _(m):
+        z = ziel(m[1])
+        return z and [{"a": "st", "z": z, "k": "spdef", "v": -abs(zahl(m[2])) / 100, "n": int(zahl(m[3])) if m[3] else 3}]
+
+    @regel(rf"^the caster receives {N}% boosted health for each effect removed")
+    def _(m):
+        return [{"a": "boostp", "z": "c", "v": zahl(m[1]) / 100 * 2}]
+
+    @regel(rf"^(?:all )?{Z} reflects? status effect buffs to a random character on the opposing team for {N} turns")
+    def _(m):
+        z = ziel(m[1])
+        return z and [{"a": "bblock", "z": z, "n": int(zahl(m[2]))}]
+
+    @regel(rf"^reduces the duration of all enemies' active buffs by {N} turns?")
+    def _(m):
+        return [{"a": "bkurz", "z": "ae", "v": int(zahl(m[1]))}]
+
+    @regel(rf"^the duration of buffs is reset for all allies")
+    def _(m):
+        return []
+
+    @regel(rf"^(?:all allies get|the caster gets) sticky surface for {N} turns")
+    def _(m):
+        return [{"a": "st", "z": "aa", "k": "dmgin", "v": -0.1, "n": int(zahl(m[1]))}]
+
+    @regel(rf"^summons an? [a-z' ]*fiend to each hit enemy")
+    def _(m):
+        return [{"a": "fiend", "z": CTX.get("letztesZiel", "t"), "v": 1.0}]
+
+    @regel(rf"^the fiend damages the enem(?:y|ies) with {N}% attack every turn")
+    def _(m):
+        f = CTX.get("fiend")
+        if f is not None:
+            f["v"] = zahl(m[1]) / 100
+            return []
+        return [{"a": "fiend", "z": "t", "v": zahl(m[1]) / 100}]
+
+    @regel(rf"^hit enemies become afflicted with [a-z ]+")
+    def _(m):
+        return [{"a": "dot", "z": CTX.get("letztesZiel", "t"), "k": "other", "v": 600, "n": 3}]
+
+    @regel(rf"^(?:slime revive|if defeated while [a-z ]+ is active)")
+    def _(m):
+        return [{"a": "selfrev", "z": "c", "n": 4, "v": 0.3}]
+
+    @regel(rf"^the caster absorbs {N}% of dealt [a-z]+ damage as health")
+    def _(m):
+        return []
+
+    @regel(rf"^the target hit by the [a-z ]+ receives {N} ([a-z]+) damage over {N} turns")
+    def _(m):
+        return [{"a": "dot", "z": "r1", "k": DOT_ART.get(m[2].lower(), "other"), "v": zahl(m[1]), "n": int(zahl(m[3]))}]
+
+    @regel(rf"^each hit has {N}% accuracy")
+    def _(m):
+        return [{"a": "st", "z": "c", "k": "acc", "v": -(1 - zahl(m[1]) / 100), "n": 1}]
+
+    @regel(rf"^the caster steals generated mana of all enemies over {N} turns")
+    def _(m):
+        return [{"a": "st", "z": "ae", "k": "mana", "v": -0.5, "n": int(zahl(m[1]))}]
+
+    @regel(rf"^deals {N} ?- ?{N} damage to all enemies after {N} turns")
+    def _(m):
+        return [{"a": "pdmgf", "z": "ae", "v": (zahl(m[1]) + zahl(m[2])) / 2, "spaet": int(zahl(m[3]))}]
+
+    @regel(rf"^{Z} becomes? soul bound for {N} turns")
+    def _(m):
+        return []
+
+    # ================= Erweiterung 3 =================
+    @regel(rf"^{Z} gets? {N}% chance to dodge special skills(?: that deal damage)?(?: for {N} turns)?$")
+    def _(m):
+        z = ziel(m[1])
+        return z and [{"a": "st", "z": z, "k": "dodge", "v": zahl(m[2]) / 100, "n": int(zahl(m[3])) if m[3] else 3}]
+
+    @regel(rf"^all allies except the caster get {N}% chance to dodge special skills for {N} turns")
+    def _(m):
+        return [{"a": "st", "z": "ao", "k": "dodge", "v": zahl(m[1]) / 100, "n": int(zahl(m[2]))}]
+
+    @regel(rf"^deals {N}% [a-z]+ damage to {Z}$")
+    def _(m):
+        z = ziel(m[2])
+        return z and [{"a": "dmg", "z": z, "v": zahl(m[1]) / 100}]
+
+    @regel(rf"^all hit targets receive {N} [a-z]+ ([a-z]+) damage over {N} turns")
+    def _(m):
+        return [{"a": "dot", "z": CTX.get("letztesZiel", "t"), "k": DOT_ART.get(m[2].lower(), "other"), "v": zahl(m[1]), "n": int(zahl(m[3]))}]
+
+    @regel(rf"^stores all damage dealt to the caster for {N} turns")
+    def _(m):
+        return [{"a": "st", "z": "c", "k": "dmgin", "v": -0.1, "n": int(zahl(m[1]))}]
+
+    @regel(rf"^when the effect ends, stored damage is dealt to all enemies, up to a maximum of {N} damage")
+    def _(m):
+        return [{"a": "pdmgf", "z": "ae", "v": zahl(m[1]) * 0.5, "spaet": 3}]
+
+    @regel(rf"^the [a-z ]+mega minion safely cleanses the latest cleansable status ailment from all allies each turn")
+    def _(m):
+        return [{"a": "cleanseot", "z": "aa", "n": 4}]
+
+    @regel(rf"^{Z} (?:have|has) a {N}% chance to reflect any status ailments to a random character on the opposing team for {N} turns")
+    def _(m):
+        z = ziel(m[1])
+        return z and [{"a": "st", "z": z, "k": "resist", "v": zahl(m[2]) / 100, "n": int(zahl(m[3]))}]
+
+    @regel(rf"^each dodge damages the attacker for {N} damage")
+    def _(m):
+        return []
+
+    @regel(rf"^[a-z ]+ safely removes buffs before dealing damage")
+    def _(m):
+        return [{"a": "dispel", "z": CTX.get("letztesZiel", "t")}]
+
+    @regel(rf"^damage is reduced by -?{N}% for each removed buff")
+    def _(m):
+        return []
+
+    @regel(rf"^{Z} gets? soul bound for {N} turns")
+    def _(m):
+        return []
+
+    @regel(rf"^lifts all cleansable status ailments from {Z} and randomly distributes them on enemies")
+    def _(m):
+        z = ziel(m[1])
+        return z and [{"a": "cleanse", "z": z}]
+
+    @regel(rf"^while afflicted with the [a-z ]+, the owner can't gain new status effect buffs")
+    def _(m):
+        return [{"a": "bblock", "z": CTX.get("letztesZiel", "t"), "n": 3}]
+
+    @regel(rf"^[a-z ]+ explode in {N} turns dealing {N} damage to their owner")
+    def _(m):
+        return [{"a": "pdmgf", "z": CTX.get("letztesZiel", "t"), "v": zahl(m[2]), "spaet": int(zahl(m[1]))}]
+
+    @regel(rf"^stack ?: all damage {Z} receives? is increased by {N}%")
+    def _(m):
+        z = ziel(m[1])
+        return z and [{"a": "stack", "z": z, "k": "dmgin", "v": zahl(m[2]) / 100, "max": 10, "x": 1}]
+
+    @regel(rf"^{Z} gets? lasting {N} health regeneration per turn")
+    def _(m):
+        z = ziel(m[1])
+        return z and [{"a": "hot", "z": z, "v": zahl(m[2]) * 6, "n": 6, "b": 0}]
+
+    @regel(rf"^the target receives lasting {N} ([a-z]+) damage per turn")
+    def _(m):
+        return [{"a": "dot", "z": "t", "k": DOT_ART.get(m[2].lower(), "other"), "v": zahl(m[1]) * 6, "n": 6}]
+
+    @regel(rf"^harvests buffs from {Z}")
+    def _(m):
+        z = ziel(m[1])
+        return z and [{"a": "dispel", "z": z}]
+
+    @regel(rf"^all enemies fall into deep sleep and receive {N}% increased damage while in deep sleep")
+    def _(m):
+        return [{"a": "silence", "z": "ae", "n": 2}, {"a": "st", "z": "ae", "k": "dmgin", "v": zahl(m[1]) / 100, "n": 2}]
+
+    @regel(rf"^steals a random dispellable buff from the target to the caster")
+    def _(m):
+        return [{"a": "dispel", "z": "t", "anz": 1, "steal": 1}]
+
+    @regel(rf"^the enemies on the edges of the enemy formation resist healing")
+    def _(m):
+        return [{"a": "st", "z": "ed", "k": "healin", "v": -1.0, "n": 3}]
+
+    @regel(rf"^the caster activates stoneskin")
+    def _(m):
+        return [{"a": "st", "z": "c", "k": "dmgin", "v": -0.6, "n": 2}]
+
+    @regel(rf"^hit enemies receive resonance for {N} turns")
+    def _(m):
+        return [{"a": "dot", "z": CTX.get("letztesZiel", "t"), "k": "other", "v": 500, "n": int(zahl(m[1]))}]
+
+    @regel(rf"^{Z} succumbs? to fear for {N} turns")
+    def _(m):
+        z = ziel(m[1])
+        n = int(zahl(m[2]))
+        return z and [{"a": "dispel", "z": z}, {"a": "st", "z": z, "k": "def", "v": -0.4, "n": n}, {"a": "bblock", "z": z, "n": n}]
+
+    @regel(rf"^uproots debuffs from {Z}")
+    def _(m):
+        z = ziel(m[1])
+        return z and [{"a": "cleanse", "z": z}]
+
+    @regel(rf"^{Z} receives? [a-z ]+ status ailment for {N} turns")
+    def _(m):
+        z = ziel(m[1])
+        return z and [{"a": "dot", "z": z, "k": "other", "v": 400, "n": int(zahl(m[2]))}]
+
+    @regel(rf"^minion wound")
+    def _(m):
+        return []
+
+    @regel(rf"^recovers {N}% health for the character on the opposing side with the lowest remaining hp")
+    def _(m):
+        return []
+
+    # ================= Erweiterung 4: Tänze/Listen, Mana je Zug … =================
+    @regel(rf"^{Z} dances? (?:the |to )?[a-z' ]+ for {N} turns")
+    def _(m):
+        z = ziel(m[1])
+        if not z:
+            return None
+        CTX["liste"] = {"z": z, "n": int(zahl(m[2]))}
+        return []
+
+    def _liste():
+        return CTX.get("liste") or {"z": CTX.get("listeZiel", "c"), "n": 3}
+
+    @regel(rf"^(-?{N})% ([a-z ]+?)(?: for {N} turns)?$")
+    def _(m):
+        k, el = stat(m[3])
+        if not k:
+            return None
+        l = _liste()
+        v = zahl(m[1]) / 100
+        if k == "healin" and "decrease" in m[3].lower():
+            v = -abs(v)
+        return [{"a": "st", "z": l["z"], "k": k, "v": v, "n": int(zahl(m[4])) if m[4] else l["n"], "nd": 1}]
+
+    @regel(rf"^dealt damage is increased by \+?{N}%")
+    def _(m):
+        l = _liste()
+        return [{"a": "st", "z": l["z"], "k": "atk", "v": zahl(m[1]) / 100, "n": l["n"], "nd": 1}]
+
+    @regel(rf"^received damage is reduced by -?{N}%")
+    def _(m):
+        l = _liste()
+        return [{"a": "st", "z": l["z"], "k": "dmgin", "v": -zahl(m[1]) / 100, "n": l["n"], "nd": 1}]
+
+    @regel(rf"^when the dance ends, the dancer suffers {N} damage")
+    def _(m):
+        l = _liste()
+        return [{"a": "pdmgf", "z": l["z"], "v": zahl(m[1]), "spaet": l["n"], "eigen": 1}]
+
+    @regel(rf"^boosts (?:the )?{Z}'? health by {N}")
+    def _(m):
+        z = ziel(re.sub(r"'s$", "", m[1]))
+        return z and [{"a": "boost", "z": z, "v": zahl(m[2])}]
+
+    @regel(rf"^{Z} gets? {N}% increase for (?:any|all) healing received for {N} turns")
+    def _(m):
+        z = ziel(m[1])
+        return z and [{"a": "st", "z": z, "k": "healin", "v": zahl(m[2]) / 100, "n": int(zahl(m[3]))}]
+
+    @regel(rf"^{N}% increase for all healing received for {N} turns")
+    def _(m):
+        l = _liste()
+        return [{"a": "st", "z": l["z"], "k": "healin", "v": zahl(m[1]) / 100, "n": int(zahl(m[2]))}]
+
+    @regel(rf"^damage dealt by the caster is increased by \+?{N}% ?, and damage received by them is decreased by -?{N}%")
+    def _(m):
+        return [{"a": "st", "z": "c", "k": "atk", "v": zahl(m[1]) / 100, "n": 3},
+                {"a": "st", "z": "c", "k": "dmgin", "v": -zahl(m[2]) / 100, "n": 3}]
+
+    @regel(rf"^for the next {N} turns, {Z} receives? {N}% mana at the end of the turn")
+    def _(m):
+        z = ziel(m[2])
+        return z and [{"a": "mtick", "z": z, "v": zahl(m[3]) / 100, "n": int(zahl(m[1]))}]
+
+    @regel(rf"^deals {N} hits of {N}% damage randomly among the target and nearby enemies")
+    def _(m):
+        return [{"a": "dmg", "z": "tn", "v": zahl(m[1]) * zahl(m[2]) / 100 / 3}]
+
+    @regel(rf"^deals additional {N}% damage to {N} random enemies")
+    def _(m):
+        return [{"a": "dmg", "z": "r" + str(int(zahl(m[2]))), "v": zahl(m[1]) / 100}]
+
+    @regel(rf"^stack \+(\d+) ?: all damage {Z} receives? is increased by {N}%")
+    def _(m):
+        z = ziel(m[2])
+        return z and [{"a": "stack", "z": z, "k": "dmgin", "v": zahl(m[3]) / 100, "max": 10, "x": int(m[1])}]
+
+    @regel(rf"^the damage bypasses defensive buffs")
+    def _(m):
+        return [{"a": "flag", "k": "bypass"}]
+
+    @regel(rf"^summons an? [a-z' ]*(mega )?minion for {Z}$")
+    def _(m):
+        z = ziel(m[2])
+        return z and [{"a": "minion", "z": z, "v": 0.15, "atk": 0.15, "mega": 1 if m[1] else 0}]
+
+    @regel(rf"^after {N} turns? the target and nearby enemies get paralyzed for {N} turns")
+    def _(m):
+        return [{"a": "silence", "z": "tn", "n": int(zahl(m[1])) + int(zahl(m[2]))}]
+
+    @regel(rf"^reduces the duration of all allies' active status ailments by {N} turns?")
+    def _(m):
+        return [{"a": "lkurz", "z": "aa", "v": int(zahl(m[1]))}]
+
+    @regel(rf"^casts full removal on the target")
+    def _(m):
+        return [{"a": "dispel", "z": "t"}]
+
+    @regel(rf"^all enemies become provoked for {N} turns")
+    def _(m):
+        return [{"a": "st", "z": "ae", "k": "atk", "v": -0.1, "n": int(zahl(m[1]))}]
+
+    @regel(rf"^deals strong damage against (fire|ice|nature|holy|dark) characters")
+    def _(m):
+        return [{"a": "dmgx", "el": ELEMENT[m[1].lower()], "v": 1.0}]
+
+    @regel(rf"^the healing chains through all the allies")
+    def _(m):
+        return []
+
+    @regel(rf"^recovers additional {N}% health for each status ailment [a-z ]+, up to {N}% health in total")
+    def _(m):
+        return [{"a": "heal", "z": CTX.get("heilZiel", "aa"), "v": zahl(m[2]) / 100 * 0.3}]
+
+    @regel(rf"^the target shifts into [a-z ]*ghost form for {N} turns")
+    def _(m):
+        return [{"a": "silence", "z": "t", "n": int(zahl(m[1]))}, {"a": "st", "z": "t", "k": "dodge", "v": 0.9, "n": int(zahl(m[1]))}]
+
+    @regel(rf"^while in [a-z ]+ form the target receives {N} damage each turn")
+    def _(m):
+        return [{"a": "dot", "z": "t", "k": "other", "v": zahl(m[1]) * 2, "n": 2}]
+
+    @regel(rf"^if there is only one enemy, the mana reduction is doubled")
+    def _(m):
+        return []
+
+    @regel(rf"^the caster goes into ambush")
+    def _(m):
+        return [{"a": "st", "z": "c", "k": "dodge", "v": 0.5, "n": 2}]
+
+    # ================= Erweiterung 5 =================
+    @regel(rf"^inflicts {N} insanity on {Z}")
+    def _(m):
+        z = ziel(m[2])
+        return z and [{"a": "insan", "z": z, "v": zahl(m[1])}]
+
+    @regel(rf"^{Z} gets? {N}% chance to dodge attacks and special skills for {N} turns")
+    def _(m):
+        z = ziel(m[1])
+        return z and [{"a": "st", "z": z, "k": "dodge", "v": zahl(m[2]) / 100, "n": int(zahl(m[3]))}]
+
+    @regel(rf"^{Z} (?:are|is) immune to damage from status ailments(?: and negative stacks)? for {N} turns")
+    def _(m):
+        z = ziel(m[1])
+        return z and [{"a": "st", "z": z, "k": "dotin", "v": -1.0, "n": int(zahl(m[2]))}]
+
+    @regel(rf"^safely cleanses all status ailments from {Z}, and increases all allies' mana by {N}% for each cleansed ailment")
+    def _(m):
+        z = ziel(m[1])
+        return z and [{"a": "cleanse", "z": z}, {"a": "mgain", "z": z, "v": zahl(m[2]) / 100}]
+
+    @regel(rf"^if the target has fiends or mega fiends, deals {N}% damage to {N} random different enemies")
+    def _(m):
+        return []
+
+    @regel(rf"^steals minions from the target")
+    def _(m):
+        return [{"a": "mdestroy", "z": "t", "steal": 1}]
+
+    @regel(rf"^summons {N} [a-z' ]*minions? for each ally with {N}% hp and {N}% attack")
+    def _(m):
+        return [{"a": "minion", "z": "aa", "v": zahl(m[2]) / 100, "atk": zahl(m[3]) / 100, "mega": 0}]
+
+    @regel(rf"^casts full removal on {Z}")
+    def _(m):
+        z = ziel(m[1])
+        return z and [{"a": "dispel", "z": z}]
+
+    @regel(rf"^gives cover to a random ally for {N} turns")
+    def _(m):
+        return []
+
     return P
 
 
@@ -694,17 +1309,34 @@ def satz_parsen(s):
     if vorsatz:
         t = t[vorsatz.end():]
     t = re.sub(r"^(?:then|also|additionally),?\s*", "", t, flags=re.I)
-    for rx, fn in MUSTER:
-        m = rx.search(t)
-        if m:
-            r = fn(m)
-            if r is not None:
-                return r
+    for versuch in (t, re.sub(r"^[A-Z][\w'’ -]{2,40}:\s*", "", t)):
+        for rx, fn in MUSTER:
+            m = rx.search(versuch)
+            if m:
+                r = fn(m)
+                if r is not None:
+                    return r
+        if versuch == t and not re.match(r"^[A-Z][\w'’ -]{2,40}:\s*", t):
+            break
     return None
 
 
 UNWICHTIG = re.compile(
-    r"^(stack$|titans and mythic titans|the mimic chest|status effects affecting|up to maximum|"
+    r"^(the target gets -?\d+% [a-z ]+$|removes all dispellable buffs and growth effects when|the target cannot gain new buffs|"
+    r"target with fear deals|if the target is defeated by the attack, then|the effect is -?\d+% against|(vibrant |icy |fiery )?fortune dance$|if any enemy has the|against [a-z]+ titans|"
+    r"this effect can happen up to|if an [a-z ]+ is replaced|(fiery |icy |)fortune dances? stack|uproot safely removes|safe cleanse bypasses|when the ghost form expires|"
+    r"this effect is undispellable|each hit from the [a-z ]+ dispels|friendly effects from ally|at the end of each turn, the slime fiend|"
+    r"the provoked character deals|each time an afflicted enemy receives mana|all allies absorb \d+% of dealt|"
+    r"\d+% (attack|defense|inherited health|health)$|special skill: |mindless heal$|fortune dance$|"
+    r"source of (buffs|ailments): |whenever a marked target|nearby allies dance|deals \d+% damage to all enemies marked|"
+    r"the target hit by the sanguine|if the astral orb is cleansed|safe removal bypasses|(growth|wither|other) effects?,? (are removed first|the latest is removed first)|"
+    r"this can happen up to|this effect lasts until|the effect duration is reset|if a [a-z ]+ is replaced|"
+    r"when this effect is triggered|if the effect is removed|growth boon|spike traps? explode|"
+    r"the source of (buffs|ailments) will activate|all damage received by the caster is also dealt|"
+    r"if the slime is not defeated|slime\b|special skill has a different effect|"
+    r"the effect is (stronger|increased) (against|by)|any boosted health is reduced|dealt damage is increased by|"
+    r"the [a-z ]+ fiend absorbs healing|harvest safely removes|devouring goo|sticky surface:|"
+    r"stack$|titans and mythic titans|the mimic chest|status effects affecting|up to maximum|"
     r"this effect also prevents|external effects|the effect is triggered|shields and normal attacks|"
     r"after a character has been revived|each character can trigger|this includes|this effect is stubborn|"
     r"the effect is stronger against|the damage is reduced on each consecutive|the effect gets diminished|"
@@ -720,7 +1352,10 @@ UNWICHTIG = re.compile(
 def klammern_ueber_zeilen(lines):
     """Klammern, die über mehrere Zeilen gehen (Erklärungen mit [***]), komplett entfernen."""
     raus, tiefe = [], 0
+    teile = []
     for roh in lines:
+        teile.extend(roh.split("\n"))
+    for roh in teile:
         t = saeubern(roh)
         sauber = ""
         for ch in t:
@@ -751,6 +1386,8 @@ def texte_parsen(lines, passiv=False):
             for x in r:
                 if x.get("a") == "dmg":
                     CTX["letztesZiel"] = x["z"]
+                if x.get("a") in ("heal", "boost"):
+                    CTX["heilZiel"] = x["z"]
                 if x.get("a") == "spread":
                     for y in reversed(schritte):
                         if y.get("a") in ("dot", "st") and y.get("z") == "t":

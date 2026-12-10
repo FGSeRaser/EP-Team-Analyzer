@@ -16,6 +16,8 @@ import '../daten/truppen_besitz.dart';
 import '../daten/werte.dart';
 import '../erkennung/screenshot.dart';
 import '../erkennung/titan_text.dart';
+import '../sim/pruefung.dart';
+import '../sim/sim_aufbau.dart';
 import 'sammlung_scope.dart';
 import 'team_karte.dart';
 import 'widgets.dart';
@@ -39,6 +41,13 @@ class _TeamBuilderSeiteState extends State<TeamBuilderSeite> {
   String? _titanMeldung;
   bool _laeuft = false;
   List<TeamVorschlag>? _ergebnis;
+
+  /// Kandidaten im Kampfsimulator gegen Prüf-Teams testen
+  bool _mitSim = true;
+  String? _simStatus;
+  double _simAnteil = 0;
+  List<PruefErgebnis?> _simErg = const [];
+  List<PruefTeam> _pruefTeams = const [];
 
   /// Welche Sterne der Builder benutzen darf
   final Set<int> _sterne = {3, 4, 5};
@@ -76,6 +85,8 @@ class _TeamBuilderSeiteState extends State<TeamBuilderSeite> {
     setState(() {
       _laeuft = true;
       _ergebnis = null;
+      _simStatus = null;
+      _simErg = const [];
     });
     await Future<void>.delayed(const Duration(milliseconds: 50)); // Ladeanzeige zeigen
     final b = TeamBuilder(
@@ -101,9 +112,22 @@ class _TeamBuilderSeiteState extends State<TeamBuilderSeite> {
       farbWunsch: _farbWunsch, truppenInventar: p.truppen, zufall: math.Random(), titan: _modus == Modus.titan ? _titan : null);
       erg = _modus == Modus.krieg ? b2.krieg(pool) : b2.baue(pool, _modus, titanFarbe: _modus == Modus.titan ? _titan.farbe : null);
     }
+    var simErg = <PruefErgebnis?>[];
+    if (_mitSim && _modus != Modus.titan && mounted) {
+      try {
+        final r = await _simAuswahl(b, pool, erg, wuerfeln);
+        erg = r.$1;
+        simErg = r.$2;
+      } catch (e) {
+        simErg = [];
+        _simStatus = tx('Simulator-Prüfung nicht möglich: $e', 'Simulator check failed: $e');
+      }
+    }
     if (!mounted) return;
     setState(() {
       _ergebnis = erg;
+      _simErg = simErg;
+      if (simErg.isNotEmpty) _simStatus = null;
       _laeuft = false;
       _wurf = wuerfeln ? _wurf + 1 : 0;
       for (final v in erg) {
@@ -113,6 +137,122 @@ class _TeamBuilderSeiteState extends State<TeamBuilderSeite> {
         _gezeigt.removeAt(0);
       }
     });
+  }
+
+  /// Mehr Kandidaten bauen, alle im Simulator gegen Prüf-Teams kämpfen lassen, die besten nehmen
+  Future<(List<TeamVorschlag>, List<PruefErgebnis?>)> _simAuswahl(
+      TeamBuilder b, List<Held> pool, List<TeamVorschlag> regelErg, bool wuerfeln) async {
+    final db = widget.db;
+    final sammlung = SammlungScope.lesen(context);
+    final verteidigt = _modus == Modus.verteidigung;
+    void status(String text, double anteil) {
+      if (mounted) {
+        setState(() {
+          _simStatus = text;
+          _simAnteil = anteil;
+        });
+      }
+    }
+
+    status(tx('Stelle starke Prüf-Teams zusammen …', 'Putting together strong test teams …'), 0);
+    await Future<void>.delayed(const Duration(milliseconds: 30));
+    final pruef = pruefTeams(db, verteidigt ? Modus.angriff : Modus.verteidigung, anzahl: 6);
+    _pruefTeams = pruef;
+    if (pruef.isEmpty) return (regelErg, <PruefErgebnis?>[]);
+    // Maßstab: deine 10 stärksten Helden
+    final besten = ([...pool]..sort((x, y) => b.kraft(y).compareTo(b.kraft(x)))).take(10).toList();
+    final mass = eigenerMassstab(eigeneEinheiten(db, sammlung, besten, modus: _modus));
+    Modus simMod(List<Held> t) => _modus == Modus.verteidigung ? Modus.verteidigung : Modus.angriff;
+
+    Future<List<PruefErgebnis>> pruefe(List<List<Held>> teams, String was, double von, double bis) =>
+        kandidatenPruefen(
+          db,
+          [for (final t in teams) eigeneEinheiten(db, sammlung, t, modus: simMod(t))],
+          pruef,
+          verteidigt: verteidigt,
+          zielStaerke: mass.staerke,
+          talent: mass.talent,
+          kaempfe: _modus == Modus.krieg ? 60 : 100,
+          fortschritt: (f, n) => status('$was $f/$n', von + (bis - von) * f / n),
+        );
+
+    if (_modus == Modus.krieg) {
+      // Für jeden Kriegsplatz mehrere Kandidaten bauen und den stärksten nehmen
+      final rest = [...pool];
+      final out = <TeamVorschlag>[];
+      final ergs = <PruefErgebnis?>[];
+      for (var platz = 0; platz < 6; platz++) {
+        final kand = b.baue(rest, Modus.krieg, anzahl: 4);
+        if (kand.isEmpty || kand.first.helden.length < 5) break;
+        final e = await pruefe([for (final k in kand) k.helden],
+            tx('Kriegsteam ${platz + 1}: Kandidaten im Simulator', 'War team ${platz + 1}: candidates in the simulator'),
+            platz / 6, (platz + 1) / 6);
+        var beste = 0;
+        for (var i = 1; i < kand.length; i++) {
+          if (e[i].gesamt > e[beste].gesamt + 0.01) beste = i;
+        }
+        out.add(kand[beste]);
+        ergs.add(e[beste]);
+        final benutzt = kand[beste].helden.map((h) => h.basisId).toSet();
+        rest.removeWhere((h) => benutzt.contains(h.basisId));
+      }
+      return (out, ergs);
+    }
+
+    // Angriff / Verteidigung: bis zu 10 Teams, bei Verteidigung zusätzlich andere Aufstellungen
+    final kand = <TeamVorschlag>[...b.baue(pool, _modus, anzahl: 10)];
+    if (kand.isEmpty) return (regelErg, <PruefErgebnis?>[]);
+    if (verteidigt) {
+      for (final v in kand.take(3).toList()) {
+        for (final a in b.aufstellungenTop(v.helden, 3).skip(1)) {
+          if (kand.any((k) => _gleicheReihe(k.helden, a))) continue;
+          kand.add(b.erklaere(a, _modus, feste: a));
+        }
+      }
+    }
+    final e = await pruefe([for (final k in kand) k.helden],
+        tx('Teste Kandidaten im Kampfsimulator', 'Testing candidates in the battle simulator'), 0, 1);
+    final idx = List<int>.generate(kand.length, (i) => i)
+      ..sort((x, y) {
+        final d = e[y].gesamt - e[x].gesamt;
+        if (d.abs() > 0.015) return d > 0 ? 1 : -1;
+        return x.compareTo(y); // fast gleich: Regel-Rangfolge entscheidet
+      });
+    // Gleiche Helden nur einmal zeigen (beste Aufstellung)
+    final gezeigt = <String>{};
+    final out = <TeamVorschlag>[];
+    final ergs = <PruefErgebnis?>[];
+    for (final i in idx) {
+      final key = (kand[i].helden.map((h) => h.basisId).toList()..sort()).join('|');
+      if (!gezeigt.add(key)) continue;
+      out.add(kand[i]);
+      ergs.add(e[i]);
+      if (out.length >= 3) break;
+    }
+    return (out, ergs);
+  }
+
+  static bool _gleicheReihe(List<Held> a, List<Held> b) {
+    if (a.length != b.length) return false;
+    for (var i = 0; i < a.length; i++) {
+      if (a[i].id != b[i].id) return false;
+    }
+    return true;
+  }
+
+  String _simText(PruefErgebnis e) {
+    if (_pruefTeams.isEmpty || e.jeTeam.isEmpty) return '';
+    var schwer = 0;
+    for (var i = 1; i < e.jeTeam.length; i++) {
+      if (e.jeTeam[i] < e.jeTeam[schwer]) schwer = i;
+    }
+    final verteidigt = _modus == Modus.verteidigung;
+    final schwerTeam = schwer < _pruefTeams.length ? _pruefTeams[schwer].namen : '';
+    return verteidigt
+        ? tx('Hält ${e.prozent} % der Angriffe von ${e.jeTeam.length} starken Prüf-Teams. Am gefährlichsten: $schwerTeam (${(e.jeTeam[schwer] * 100).round()} % gehalten).',
+            'Holds ${e.prozent} % of attacks by ${e.jeTeam.length} strong test teams. Most dangerous: $schwerTeam (${(e.jeTeam[schwer] * 100).round()} % held).')
+        : tx('Gewinnt ${e.prozent} % gegen ${e.jeTeam.length} starke Prüf-Teams. Am schwersten: $schwerTeam (${(e.jeTeam[schwer] * 100).round()} %).',
+            'Wins ${e.prozent} % against ${e.jeTeam.length} strong test teams. Hardest: $schwerTeam (${(e.jeTeam[schwer] * 100).round()} %).');
   }
 
   @override
@@ -171,6 +311,15 @@ class _TeamBuilderSeiteState extends State<TeamBuilderSeite> {
           ),
           _farbBereich(t),
           if (_modus == Modus.titan) _titanBereich(t),
+          if (_modus != Modus.titan)
+            SwitchListTile(
+              value: _mitSim,
+              onChanged: (v) => setState(() => _mitSim = v),
+              title: Text(tx('Im Kampfsimulator prüfen', 'Check in the battle simulator')),
+              subtitle: Text(tx(
+                  'Jedes Kandidaten-Team kämpft hunderte Male gegen starke Prüf-Teams – die besten gewinnen. Dauert ein paar Sekunden.',
+                  'Every candidate fights hundreds of times against strong test teams – the best win. Takes a few seconds.')),
+            ),
           Padding(
             padding: const EdgeInsets.all(16),
             child: Row(children: [
@@ -211,7 +360,21 @@ class _TeamBuilderSeiteState extends State<TeamBuilderSeite> {
                 style: TextStyle(color: t.colorScheme.error),
               ),
             ),
-          if (_laeuft) const Center(child: Padding(padding: EdgeInsets.all(24), child: CircularProgressIndicator())),
+          if (_laeuft && _simStatus == null) const Center(child: Padding(padding: EdgeInsets.all(24), child: CircularProgressIndicator())),
+          if (_laeuft && _simStatus != null)
+            Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(_simStatus!),
+                const SizedBox(height: 8),
+                LinearProgressIndicator(value: _simAnteil <= 0 ? null : _simAnteil),
+              ]),
+            ),
+          if (!_laeuft && _simStatus != null)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: Text(_simStatus!, style: TextStyle(color: t.colorScheme.error)),
+            ),
           if (erg != null && erg.isEmpty)
             Padding(
               padding: const EdgeInsets.all(16),
@@ -230,6 +393,8 @@ class _TeamBuilderSeiteState extends State<TeamBuilderSeite> {
                     : (i == 0 ? tx('Bestes Team', 'Best team') : tx('Alternative $i', 'Alternative $i')),
                 positionen: _modus == Modus.verteidigung,
                 modus: _modus,
+                simChance: i < _simErg.length ? _simErg[i]?.prozent : null,
+                simInfo: i < _simErg.length && _simErg[i] != null ? _simText(_simErg[i]!) : null,
               ),
           if (erg != null && erg.isNotEmpty)
             Padding(

@@ -171,6 +171,85 @@ void main() {
     expect(a2[1].hp, closeTo(50, 0.01));
   });
 
+
+  test('Neue Effekte: Reinigen je Zug, sinnloser Angriff, wiederkehrender Schaden, Teil-Bannen, Spezialabwehr', () {
+    final reiniger = testHeld('reinigerOT', 'gruen', [
+      {'a': 'cleanseot', 'z': 'aa', 'n': 3}
+    ]);
+    final gift = testHeld('gift2', 'lila', [
+      {'a': 'dot', 'z': 'ae', 'k': 'poison', 'v': 300, 'n': 3}
+    ]);
+    final a = team([reiniger], 0), v = team([gift], 1);
+    final k = Kampf(a, v, math.Random(4));
+    k.zuenden(a[0]);
+    k.zuenden(v[0]);
+    expect(a[0].fx.any((e) => e.k == 'dot'), isTrue);
+    // Zugende: das Leiden wird entfernt
+    k.spielenEinenZugEnde(0);
+    expect(a[0].fx.any((e) => e.k == 'dot'), isFalse);
+
+    final opfer = testHeld('opferM', 'rot', [
+      {'a': 'dmg', 'z': 't', 'v': 3.0}
+    ], hp: 50000);
+    final freund = testHeld('freundM', 'rot', [], hp: 50000);
+    final verwirrer = testHeld('verwirrer', 'blau', [
+      {'a': 'mindless', 'z': 'ae', 'n': 3}
+    ], hp: 50000);
+    final a2 = team([opfer, freund], 0), v2 = team([verwirrer], 1);
+    final k2 = Kampf(a2, v2, math.Random(5));
+    k2.zuenden(v2[0]);
+    k2.zuenden(a2[0]);
+    expect(v2[0].hp, v2[0].maxhp, reason: 'Sinnloser Angriff trifft nicht den Gegner');
+    expect(a2[1].hp, lessThan(a2[1].maxhp), reason: 'sondern einen Verbündeten');
+
+    final strahl = testHeld('strahl', 'gelb', [
+      {'a': 'pdmg', 'z': 'r1', 'v': 2.0, 'n': 3, 'anz': 1}
+    ]);
+    final ziel = testHeld('zielP', 'gruen', [], hp: 50000);
+    final a3 = team([strahl], 0), v3 = team([ziel], 1);
+    final k3 = Kampf(a3, v3, math.Random(6));
+    k3.zuenden(a3[0]);
+    final vorher = v3[0].hp;
+    k3.spielenEinenZugEnde(0);
+    expect(v3[0].hp, lessThan(vorher));
+
+    final buffer = testHeld('buffer2', 'rot', [
+      {'a': 'st', 'z': 'c', 'k': 'def', 'v': 0.5, 'n': 3},
+      {'a': 'st', 'z': 'c', 'k': 'atk', 'v': 0.5, 'n': 3},
+    ]);
+    final teilBanner = testHeld('teilbanner', 'blau', [
+      {'a': 'dispel', 'z': 't', 'anz': 1}
+    ]);
+    final a4 = team([buffer], 0), v4 = team([teilBanner], 1);
+    final k4 = Kampf(a4, v4, math.Random(7));
+    k4.zuenden(a4[0]);
+    k4.zuenden(v4[0]);
+    expect(a4[0].fx.where((e) => e.gut).length, 1, reason: 'Nur der neueste Buff wird gebannt');
+
+    final schlaeger = testHeld('schlaeger', 'rot', [
+      {'a': 'dmg', 'z': 't', 'v': 3.0}
+    ]);
+    final schild = testHeld('schild', 'gruen', [
+      {'a': 'st', 'z': 'c', 'k': 'spdef', 'v': 0.5, 'n': 3}
+    ], hp: 100000);
+    final ohne = testHeld('ohne', 'gruen', [], hp: 100000);
+    double treffer(Held verteidiger, bool schildAn) {
+      final a5 = team([schlaeger], 0), v5 = team([verteidiger], 1);
+      final k5 = Kampf(a5, v5, math.Random(8));
+      if (schildAn) k5.zuenden(v5[0]);
+      k5.zuenden(a5[0]);
+      return v5[0].maxhp - v5[0].hp;
+    }
+
+    expect(treffer(schild, true), lessThan(treffer(ohne, false) * 0.6));
+  });
+
+  test('Übersetzte Fähigkeiten: neue Helden werden größtenteils verstanden', () {
+    final neu = db.helden.where((h) => h.sterne >= 4 && h.datum.compareTo('2024-06') >= 0 && h.kostuemVon == null).toList();
+    final ok = neu.map((h) => ((h.sim['ok'] as num?) ?? 0).toDouble()).reduce((a, b) => a + b) / neu.length;
+    expect(ok, greaterThan(0.78), reason: 'Durchschnitt $ok');
+  });
+
   test('Familienbonus wird je Wert gelesen', () {
     final fam = db.familien.entries.firstWhere((e) => e.value.bonusEn.any((z) => z.toLowerCase().contains('attack')));
     final mitglieder = db.helden.where((h) => h.familie == fam.key && h.kostuemVon == null).take(5).toList();

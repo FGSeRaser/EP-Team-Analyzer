@@ -28,6 +28,8 @@ import 'package:ep_team_analyzer/daten/chat_texte.dart';
 import 'dart:math' as math;
 import 'dart:typed_data';
 import 'package:ep_team_analyzer/daten/team_builder.dart';
+import 'package:ep_team_analyzer/sim/kampf.dart';
+import 'package:ep_team_analyzer/sim/pruefung.dart';
 import 'package:ep_team_analyzer/daten/truppen.dart';
 import 'package:ep_team_analyzer/daten/truppen_besitz.dart';
 
@@ -398,6 +400,52 @@ Mi/Do	02.12.26	03.12.26		War mode: Rush
     final mitT = TeamBuilder(Analyse(db), talentVon: {for (final x in t) x.id: 20}).zusammenspiel(t, Modus.verteidigung);
     expect(mitT.wert, greaterThan(ohne.wert));
     expect(mitT.gut.any((g) => g.contains('Klassen-Talente') && g.contains('Daemon')), isTrue, reason: mitT.gut.join('\n'));
+  });
+
+  test('Prüfkämpfe: Prüf-Teams, faire und wiederholbare Bewertung, Stärke wirkt, Tempo', () {
+    TalentRaster.fuerTests = TalentRaster.ausJson(File('assets/data/talente.json').readAsStringSync());
+    final uhr = Stopwatch()..start();
+    final verteidigungen = pruefTeams(db, Modus.verteidigung, anzahl: 6);
+    final angriffe = pruefTeams(db, Modus.angriff, anzahl: 8);
+    // ignore: avoid_print
+    print('Prüf-Teams gebaut in ${uhr.elapsedMilliseconds} ms');
+    expect(verteidigungen.length, greaterThanOrEqualTo(4));
+    expect(angriffe.length, greaterThanOrEqualTo(5));
+    for (final t in [...verteidigungen, ...angriffe]) {
+      expect(t.helden.length, 5);
+      expect(t.helden.map((h) => h.basisId).toSet().length, 5);
+    }
+    // Unterschiedliche Prüf-Teams
+    for (var i = 0; i < verteidigungen.length; i++) {
+      for (var j = i + 1; j < verteidigungen.length; j++) {
+        final a = verteidigungen[i].helden.map((h) => h.basisId).toSet();
+        expect(verteidigungen[j].helden.where((h) => a.contains(h.basisId)).length, lessThan(3));
+      }
+    }
+    Held h(String n) => db.helden.firstWhere((x) => (x.name == n || x.nameEn == n) && x.kostuemVon == null && !x.kommend);
+    final team = [h('Daemon'), h('Cleopatra'), h('Shaw'), h('Zarga'), h('Lazara')];
+    SimEinheit e(Held x, double f) => SimEinheit(x, x.angriff * f, x.verteidigung * f, x.leben * f, talent: 20, aether: true);
+    final normal = [for (final x in team) e(x, 1.0)];
+    final mass = eigenerMassstab(normal);
+    uhr.reset();
+    final r1 = kandidatPruefenSync(db, normal, verteidigungen, verteidigt: false, zielStaerke: mass.staerke, talent: 20, kaempfe: 30);
+    final ms = uhr.elapsedMilliseconds;
+    // ignore: avoid_print
+    print('Prüfung: ${verteidigungen.length * 30} Kämpfe in $ms ms (${(ms / (verteidigungen.length * 30)).toStringAsFixed(2)} ms/Kampf), Ergebnis ${r1.prozent} %, je Team ${r1.jeTeam}');
+    final r2 = kandidatPruefenSync(db, normal, verteidigungen, verteidigt: false, zielStaerke: mass.staerke, talent: 20, kaempfe: 30);
+    expect(r2.jeTeam, r1.jeTeam, reason: 'gleiche Zufallszahlen → gleiches Ergebnis');
+    expect(r1.gesamt, inInclusiveRange(0.0, 1.0));
+    final stark = kandidatPruefenSync(db, [for (final x in team) e(x, 1.35)], verteidigungen,
+        verteidigt: false, zielStaerke: mass.staerke, talent: 20, kaempfe: 30);
+    final schwach = kandidatPruefenSync(db, [for (final x in team) e(x, 0.7)], verteidigungen,
+        verteidigt: false, zielStaerke: mass.staerke, talent: 20, kaempfe: 30);
+    expect(stark.gesamt, greaterThan(r1.gesamt));
+    expect(schwach.gesamt, lessThan(r1.gesamt));
+    // Verteidigung prüfen: Überleben je Held wird gemeldet
+    final v = kandidatPruefenSync(db, normal, angriffe.take(3).toList(), verteidigt: true, zielStaerke: mass.staerke, talent: 20, kaempfe: 20);
+    expect(v.ueberlebenGesamt.length, 5);
+    // ignore: avoid_print
+    print('Verteidigung hält ${v.prozent} %, Überleben ${v.ueberlebenGesamt}');
   });
 
   test('Truppen: legendäre Truppe passt zur Klasse', () {
