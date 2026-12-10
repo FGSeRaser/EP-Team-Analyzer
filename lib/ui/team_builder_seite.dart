@@ -120,7 +120,7 @@ class _TeamBuilderSeiteState extends State<TeamBuilderSeite> {
         simErg = r.$2;
       } catch (e) {
         simErg = [];
-        _simStatus = tx('Simulator-Prüfung nicht möglich: $e', 'Simulator check failed: $e');
+        _simStatus = tx('Simulator-Prüfung nicht möglich: ${e.toString().split('\n').first}', 'Simulator check failed: ${e.toString().split('\n').first}');
       }
     }
     if (!mounted) return;

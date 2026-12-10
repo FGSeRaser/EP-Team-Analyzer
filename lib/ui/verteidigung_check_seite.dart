@@ -149,7 +149,7 @@ class _VerteidigungsCheckSeiteState extends State<VerteidigungsCheckSeite> {
         }
       }
     } catch (e) {
-      if (mounted) setState(() => _fehler = tx('Check fehlgeschlagen: $e', 'Check failed: $e'));
+      if (mounted) setState(() => _fehler = tx('Check fehlgeschlagen: ${_kurz(e)}', 'Check failed: ${_kurz(e)}'));
     }
     if (mounted) setState(() => _laeuft = false);
   }
@@ -397,3 +397,9 @@ class _VerteidigungsCheckSeiteState extends State<VerteidigungsCheckSeite> {
 /// Einstieg von anderen Seiten
 Future<void> verteidigungPruefen(BuildContext context, Datenbank db, List<Held> team) =>
     Navigator.push(context, MaterialPageRoute(builder: (_) => VerteidigungsCheckSeite(db: db, team: team)));
+
+/// Fehlertext auf die erste Zeile kürzen
+String _kurz(Object e) {
+  final t = e.toString().split('\n').first;
+  return t.length > 200 ? '${t.substring(0, 200)} …' : t;
+}

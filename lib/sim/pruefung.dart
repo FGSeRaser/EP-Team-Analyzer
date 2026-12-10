@@ -136,6 +136,10 @@ PruefErgebnis _pruefen(_Auftrag a) {
   return PruefErgebnis(jeTeam, ueber);
 }
 
+/// Eigene Funktion, damit der Isolate-Auftrag nur die Kampfdaten mitnimmt
+/// (eine Closure in einer UI-Funktion würde den ganzen Bildschirm-Zustand mitschleppen).
+Future<PruefErgebnis> _imIsolat(_Auftrag a) => Isolate.run(() => _pruefen(a));
+
 /// Prüft mehrere Kandidaten parallel. [fortschritt] wird nach jedem fertigen Kandidaten gerufen.
 Future<List<PruefErgebnis>> kandidatenPruefen(
   Datenbank db,
@@ -159,7 +163,7 @@ Future<List<PruefErgebnis>> kandidatenPruefen(
         () async {
           final auftrag = _Auftrag(kandidaten[i], familienWerte(db, kandidaten[i].map((e) => e.held).toList()), gegner, famGegner,
               verteidigt, kaempfe);
-          out[i] = await Isolate.run(() => _pruefen(auftrag));
+          out[i] = await _imIsolat(auftrag);
           fertig++;
           fortschritt?.call(fertig, kandidaten.length);
         }(),
