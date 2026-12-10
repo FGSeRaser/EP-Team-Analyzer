@@ -37,6 +37,10 @@ class _VerteidigungsCheckSeiteState extends State<VerteidigungsCheckSeite> {
   (List<Held>, PruefErgebnis)? _besser;
   String? _fehler;
 
+  /// Zum Vergleich: wie oft eine typische starke Verteidigung gegen dieselben Angreifer hält
+  int? _vergleich;
+  static final Map<String, int> _vergleichCache = {};
+
   static List<String> get _pos => [tx('Flanke', 'Flank'), tx('Flügel', 'Wing'), 'Tank', tx('Flügel', 'Wing'), tx('Flanke', 'Flank')];
 
   Future<void> _waehle(int i) async {
@@ -116,6 +120,34 @@ class _VerteidigungsCheckSeiteState extends State<VerteidigungsCheckSeite> {
           _status = '';
         }
       });
+      if (!aufstellung) {
+        // Vergleichswert: 3 starke Prüf-Verteidigungen gleicher Stärke gegen dieselben Angreifer
+        final key = '${db.version}|${mass.staerke.round()}|${mass.talent}|$_staerke';
+        var vgl = _vergleichCache[key];
+        if (vgl == null) {
+          if (mounted) setState(() => _status = tx('Berechne Vergleichswert …', 'Computing reference value …'));
+          final refs = pruefTeams(db, Modus.verteidigung, anzahl: 6).take(3).toList();
+          final ve = await kandidatenPruefen(
+            db,
+            [for (final r in refs) pruefEinheiten(r.helden, mass.staerke, mass.talent)],
+            angreifer,
+            verteidigt: true,
+            zielStaerke: mass.staerke * _staerke,
+            talent: mass.talent,
+            kaempfe: 50,
+          );
+          if (ve.isNotEmpty) {
+            vgl = (ve.map((x) => x.gesamt).reduce((a, b) => a + b) / ve.length * 100).round();
+            _vergleichCache[key] = vgl;
+          }
+        }
+        if (mounted) {
+          setState(() {
+            _vergleich = vgl;
+            _status = '';
+          });
+        }
+      }
     } catch (e) {
       if (mounted) setState(() => _fehler = tx('Check fehlgeschlagen: $e', 'Check failed: $e'));
     }
@@ -245,6 +277,22 @@ class _VerteidigungsCheckSeiteState extends State<VerteidigungsCheckSeite> {
                 tx('gegen ${erg.jeTeam.length} starke Angriffsteams',
                     'against ${erg.jeTeam.length} strong attack teams'),
                 style: t.textTheme.bodySmall),
+            if (_vergleich != null) ...[
+              const SizedBox(height: 6),
+              Text(
+                  erg.prozent >= _vergleich! + 5
+                      ? tx('Besser als eine typische starke Verteidigung (die hält $_vergleich %).',
+                          'Better than a typical strong defense (which holds $_vergleich %).')
+                      : erg.prozent <= _vergleich! - 5
+                          ? tx('Schwächer als eine typische starke Verteidigung (die hält $_vergleich %).',
+                              'Weaker than a typical strong defense (which holds $_vergleich %).')
+                          : tx('Etwa so gut wie eine typische starke Verteidigung (die hält $_vergleich %).',
+                              'About as good as a typical strong defense (which holds $_vergleich %).'),
+                  style: t.textTheme.bodyMedium?.copyWith(
+                      color: erg.prozent >= _vergleich! + 5
+                          ? Colors.green
+                          : (erg.prozent <= _vergleich! - 5 ? Colors.orange : null))),
+            ],
             const SizedBox(height: 12),
             Text(tx('Wer am längsten steht', 'Who survives longest'), style: t.textTheme.titleSmall),
             const SizedBox(height: 6),

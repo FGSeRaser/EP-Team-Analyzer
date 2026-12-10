@@ -403,10 +403,14 @@ class _TeamBuilderSeiteState extends State<TeamBuilderSeite> {
                 tx('Bewertet werden Aufgaben im Team (Tank, Heilung, Reinigen, Bannen …), wie sich die Helden gegenseitig '
                         'unterstützen (Verstärker + Schadensmacher, Mana-Helfer + langsame Helden, Farb-Stapel), '
                         'ausgewogene Rollen, Stärke, Mana-Tempo und beim Titan der Farbvorteil. '
-                        'Gefällt dir ein Team nicht: „Neu würfeln“.',
+                        'Mit „Im Kampfsimulator prüfen“ baut die App bis zu 13 Kandidaten und lässt jeden hunderte Male gegen 6 starke, '
+                        'unterschiedliche Prüf-Teams aus aktuellen Helden kämpfen (auf die Stärke deiner Helden angepasst, alle mit denselben '
+                        'Zufallszahlen) – angezeigt werden die Teams, die dort am besten abschneiden. Bei Verteidigung werden auch andere '
+                        'Aufstellungen getestet. Gefällt dir ein Team nicht: „Neu würfeln“.',
                     'Rated: team tasks (tank, healing, cleanse, dispel …), how heroes support each other '
                         '(boosters + damage dealers, mana helpers + slow heroes, color stacks), balanced roles, '
-                        'power, mana speed and, for titans, the color advantage. Don\'t like a team? "Reroll".'),
+                        'power, mana speed and, for titans, the color advantage. With "Check in the battle simulator" up to 13 candidates '
+                        'fight hundreds of times against 6 strong test teams; the best performers are shown. Don\'t like a team? "Reroll".'),
                 style: t.textTheme.bodySmall,
               ),
             ),
