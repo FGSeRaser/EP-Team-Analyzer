@@ -51,9 +51,23 @@ def power(rarity, a, d, h):
     return STAR_BASE_POWER.get(rarity, 0) + int(a * 0.35 + d * 0.28 + h * 0.14) + 35
 
 
+_MARKE = re.compile(r"\[#[^\]]*\]")
+
+
+def _ohne_marken(x):
+    """HeroPlan-Markierungen wie [#Dynamic], [#!]Wort[#], [##elementred]Feuer[#] entfernen – Text bleibt."""
+    if isinstance(x, str):
+        return _MARKE.sub("", x)
+    if isinstance(x, list):
+        return [_ohne_marken(v) for v in x]
+    if isinstance(x, dict):
+        return {k: _ohne_marken(v) for k, v in x.items()}
+    return x
+
+
 def lade(pfad):
     with open(pfad, encoding="utf-8") as f:
-        return json.load(f)
+        return _ohne_marken(json.load(f))
 
 
 def prefix_lookup(table, hid):

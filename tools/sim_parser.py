@@ -92,7 +92,7 @@ def zahl(s):
 
 
 def saeubern(line):
-    t = line.replace("[#Dynamic]", "").replace("[#]", "")
+    t = re.sub(r"\[#[^\]]*\]", "", line)
     t = re.sub(r"^\s*\[\*+\]\s*", "", t)
     t = re.sub(r"receive(\d)", r"receive \1", t)
     t = re.sub(r"receives(\d)", r"receives \1", t)
