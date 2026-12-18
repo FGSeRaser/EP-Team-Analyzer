@@ -648,4 +648,17 @@ Mi/Do	02.12.26	03.12.26		War mode: Rush
     expect(emotesKlein(':FLEX: :Star:'), ':flex: :star:');
     expect(chatEmotes.length, greaterThanOrEqualTo(64));
   });
+
+  test('Hero-Analyser: nicht jeder Held gehört in die Mitte', () {
+    final helden = db.helden.where((h) => !h.kommend && h.sterne == 5 && h.kostuemVon == null).toList();
+    var mitte = 0;
+    for (final h in helden) {
+      final w = GegnerStand.standard(h).werte(db, h);
+      if (TalentAnalyse.positionsTipps(h, w).first.position == 'tank') mitte++;
+    }
+    expect(mitte / helden.length, lessThan(0.3), reason: 'nur ein kleiner Teil soll als Tank empfohlen werden');
+    final spott = helden.where((h) => h.effekte.contains('taunt')).toList();
+    final spottTank = spott.where((h) => TalentAnalyse.positionsTipps(h, GegnerStand.standard(h).werte(db, h)).first.position == 'tank');
+    expect(spottTank.length, greaterThan(spott.length ~/ 2), reason: 'Helden mit Spott sind meist Tanks');
+  });
 }

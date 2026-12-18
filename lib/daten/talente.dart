@@ -363,37 +363,58 @@ class TalentAnalyse {
   }
 
   /// Wie gut passt der Held auf Tank, Flügel oder Flanke? Beste zuerst.
+  /// Median Verteidigung/Angriff und Leben/Angriff je Sternestufe (aus allen Helden der Datenbank)
+  static const _medianVA = {3: 0.956, 4: 0.982, 5: 0.983};
+  static const _medianLA = {3: 1.605, 4: 1.770, 5: 1.766};
+
+  /// Wie robust ist der Held im Vergleich zu anderen Helden mit gleichen Sternen? 1.0 = Durchschnitt
+  static double robustheit(Held h, Stand werte) {
+    final st = h.sterne.clamp(3, 5);
+    final atk = werte.angriff <= 0 ? 1 : werte.angriff;
+    return 0.55 * (werte.verteidigung / atk) / _medianVA[st]! + 0.45 * (werte.leben / atk) / _medianLA[st]!;
+  }
+
   static List<PositionsTipp> positionsTipps(Held h, Stand werte) {
     final rolle = TeamBuilder.hauptRolle(h);
     final tempo = h.tempoId;
     final schnell = tempo == 'fast' || tempo == 'very_fast';
     final langsam = tempo == 'slow' || tempo == 'very_slow';
-    // Wie "dick" ist der Held? Verteidigung + Leben im Verhältnis zum Angriff
-    final dicke = (werte.verteidigung + werte.leben / 2) / (werte.angriff <= 0 ? 1 : werte.angriff);
+    final machtSchaden = _hat(h, _schaden) || _hat(h, _dot);
+    final robust = robustheit(h, werte);
 
     final tank = <String>[], fluegel = <String>[], flanke = <String>[];
-    var wt = 0.0, wf = 0.0, wl = 0.0;
+    // Tank muss man sich verdienen: ohne Belege startet die Mitte im Minus
+    var wt = -0.6, wf = 0.0, wl = 0.0;
 
     if (rolle == 'tank') {
-      wt += 2;
-      tank.add(tx('hat Tank-Fähigkeiten (z. B. Spott, Konter, Schutz)', 'has tank skills (taunt, counter, protection)'));
+      wt += 2.5;
+      tank.add(tx('hat echte Tank-Fähigkeiten (Spott, Nachahmen oder Konter mit Schutz)',
+          'has real tank skills (taunt, mimic or counter with protection)'));
     }
     if (_hat(h, const ['def_up', 'dmg_reduction', 'dodge', 'special_def_up', 'share_damage'])) {
       wt += 0.8;
-      fluegel.add(tx('schützt sich oder das Team', 'protects itself or the team'));
-      wl += 0.3;
+      wl += 0.4;
+      tank.add(tx('schützt sich oder das Team (Verteidigung hoch, weniger Schaden, Ausweichen)',
+          'protects itself or the team (defense up, damage reduction, dodge)'));
+      fluegel.add(tx('schützt das Team', 'protects the team'));
     }
-    if (dicke >= 1.5) {
-      wt += 1.2;
-      tank.add(tx('hohe Verteidigung und viel Leben', 'high defense and lots of health'));
-    } else if (dicke < 1.15) {
-      wt -= 0.8;
-      flanke.add(tx('eher wenig Verteidigung – hält als Tank nicht lange', 'rather low defense – won\'t last as tank'));
-      wf += 0.4;
+    if (robust >= 1.07) {
+      wt += 1.5;
+      tank.add(tx('deutlich mehr Verteidigung und Leben als vergleichbare ${h.sterne}★-Helden',
+          'clearly more defense and health than comparable ${h.sterne}★ heroes'));
+    } else if (robust >= 1.02) {
+      wt += 0.6;
+      tank.add(tx('etwas robuster als vergleichbare Helden', 'a bit sturdier than comparable heroes'));
+    } else if (robust < 0.96) {
+      wt -= 1.5;
+      flanke.add(tx('hat für seine Sterne eher wenig Verteidigung/Leben – in der Mitte fällt er schnell',
+          'has rather low defense/health for its stars – in the center it falls quickly'));
+      fluegel.add(tx('ist nicht robust genug für die Mitte', 'is not sturdy enough for the center'));
     }
     if (_hat(h, _heilt) || h.effekte.contains('cleanse')) {
       wl += 1.4;
-      fluegel.add(tx('heilt/reinigt – vom Flügel aus erreicht das das ganze Team', 'heals/cleanses – from the wing it reaches the whole team'));
+      fluegel.add(tx('heilt/reinigt – vom Flügel aus hält er das Team am Leben',
+          'heals/cleanses – from the wing it keeps the team alive'));
     }
     if (_hat(h, _stuetzt)) {
       wl += 0.6;
@@ -406,11 +427,15 @@ class TalentAnalyse {
     if (schnell) {
       wf += 1.2;
       flanke.add(tx('schnelles Mana – auf der Flanke zündet er oft zuerst', 'fast mana – on the flank it often fires first'));
-      wt += 0.3;
+      if (machtSchaden && rolle != 'tank') {
+        wt -= 0.6;
+        tank.add(tx('ist ein schneller Schadensmacher – in der Mitte verschenkt man ihn', 'is a fast damage dealer – wasted in the center'));
+      }
     }
     if (langsam) {
       wf -= 0.8;
-      wt += 0.2;
+      wl += 0.3;
+      wt += 0.3;
       fluegel.add(tx('langsames Mana – auf der Flanke käme er zu spät', 'slow mana – on the flank it would come too late'));
     }
     final l = [PositionsTipp('tank', wt, tank), PositionsTipp('fluegel', wl, fluegel), PositionsTipp('flanke', wf, flanke)]
