@@ -1,7 +1,20 @@
 {
  "quelle": "empiresandpuzzles.com/news",
- "stand": "2026-12-19T05:05Z",
+ "stand": "2026-12-19T11:58Z",
  "artikel": [
+  {
+   "titel": "Scrolls of Aggregation #163",
+   "datum": "2026-12-19",
+   "url": "https://www.empiresandpuzzles.com/news/scrolls-of-aggregation-163",
+   "kurz": "Dear Community: Here's this week's Scrolls of Aggregation — the bite-sized \"stats drop\" series in which we share an interesting data-based tidbit gleaned from the latest goings-on in the game.",
+   "text": "Scrolls of Aggregation #163\nDecember 19, 2026\n\n\n\nDear Community:\nHere's this week's Scrolls of Aggregation —\n\nT op 3 tank heroes on Raid defense teams among the top 1% of players over the past 4 weeks.\n\nThe bite-sized \"stats drop\" series in which we share an interesting data-based tidbit gleaned from the latest goings-on in the game. (If you've missed our previous entries, you can find them all HERE .)\n\nThank you always for your continued interest and support. If you have suggestions or comments regarding the series, please feel free to discuss them HERE on our official Discord server.\nBest of luck in the battles — and if you haven't done so yet, please make sure to collect your free daily gift on your way out!",
+   "arten": [
+    "statistik"
+   ],
+   "titel_de": "Schriftrollen der Aggregation #163",
+   "text_de": "Scrolls of Aggregation #163\n19. Dezember 2026\n\n\n\nLiebe Community:\nHier sind die Scrolls of Aggregation dieser Woche –\n\nTop 3 Panzerhelden in Raid-Verteidigungsteams unter den besten 1 % der Spieler in den letzten 4 Wochen.\n\nDie kleine „Stats Drop“-Serie, in der wir einen interessanten datenbasierten Leckerbissen aus den neuesten Ereignissen im Spiel teilen. (Wenn Sie unsere vorherigen Einträge verpasst haben, finden Sie sie alle HIER.)\n\nVielen Dank für Ihr anhaltendes Interesse und Ihre Unterstützung. Wenn Sie Vorschläge oder Kommentare zur Serie haben, können Sie diese gerne HIER auf unserem offiziellen Discord-Server diskutieren.\nViel Glück bei den Kämpfen – und falls Sie es noch nicht getan haben, holen Sie sich bitte auf dem Weg nach draußen Ihr kostenloses tägliches Geschenk ab!",
+   "kurz_de": "Liebe Community: Hier sind die Scrolls of Aggregation dieser Woche – die mundgerechte „Stats-Drop“-Serie, in der wir einen interessanten datenbasierten Leckerbissen aus den neuesten Ereignissen im Spiel teilen."
+  },
   {
    "titel": "January 2027 Calendar of Events",
    "datum": "2026-12-18",
@@ -436,7 +449,7 @@
    "arten": [
     "statistik"
    ],
-   "titel_de": "Schriftrollen der Aggregation Nr. 143"
+   "titel_de": "Schriftrollen der Aggregation #143"
   },
   {
    "titel": "Scrolls of Aggregation #142",
@@ -479,15 +492,6 @@
     "event"
    ],
    "titel_de": "Veranstaltungskalender Juli 2026"
-  },
-  {
-   "titel": "Scrolls of Aggregation #140",
-   "datum": "2026-06-20",
-   "url": "https://www.empiresandpuzzles.com/news/scrolls-of-aggregation-140",
-   "arten": [
-    "statistik"
-   ],
-   "titel_de": "Schriftrollen der Aggregation Nr. 140"
   }
  ],
  "kalender": [
