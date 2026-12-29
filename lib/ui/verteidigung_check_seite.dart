@@ -5,12 +5,14 @@ import 'package:flutter/material.dart';
 
 import '../daten/analyse.dart';
 import '../daten/datenbank.dart';
+import '../daten/kriegsregel.dart';
 import '../daten/sprache.dart';
 import '../daten/team_builder.dart';
 import '../sim/pruefung.dart';
 import '../sim/sim_aufbau.dart';
 import 'duell_seite.dart';
 import 'helden_liste.dart';
+import 'kriegsregel_wahl.dart';
 import 'sammlung_scope.dart';
 import 'team_builder_seite.dart' show eigenerPool;
 import 'widgets.dart';
@@ -18,7 +20,12 @@ import 'widgets.dart';
 class VerteidigungsCheckSeite extends StatefulWidget {
   final Datenbank db;
   final List<Held>? team;
-  const VerteidigungsCheckSeite({super.key, required this.db, this.team});
+
+  /// Allianzkrieg statt Überfall (mit Kriegsregel)
+  final bool krieg;
+  final KriegsRegel? regel;
+  final String? regelFarbe;
+  const VerteidigungsCheckSeite({super.key, required this.db, this.team, this.krieg = false, this.regel, this.regelFarbe});
 
   @override
   State<VerteidigungsCheckSeite> createState() => _VerteidigungsCheckSeiteState();
@@ -40,6 +47,39 @@ class _VerteidigungsCheckSeiteState extends State<VerteidigungsCheckSeite> {
   /// Zum Vergleich: wie oft eine typische starke Verteidigung gegen dieselben Angreifer hält
   int? _vergleich;
   static final Map<String, int> _vergleichCache = {};
+
+  /// Allianzkrieg: Kriegsregel, Angreifer je Tankfarbe
+  late bool _krieg = widget.krieg;
+  late KriegsRegel _regel = widget.regel ?? KriegsRegel.keine;
+  late String? _regelFarbe = widget.regelFarbe;
+  final Map<String, List<PruefTeam>> _angreiferJe = {};
+  bool _imKriegGeprueft = false;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.regel == null) {
+      kriegsRegelLaden().then((r) {
+        if (mounted) {
+          setState(() {
+            _regel = r.$1;
+            _regelFarbe = r.$2;
+          });
+        }
+      });
+    }
+  }
+
+  /// Regel, die im Kampf gilt (beim Überfall keine)
+  KriegsRegel get _aktiveRegel => _krieg ? _regel : KriegsRegel.keine;
+  String? get _aktiveFarbe => _krieg && regelMitFarbe(_regel) ? _regelFarbe : null;
+
+  List<PruefTeam> _angreiferFuer(Datenbank db, List<Held> team) {
+    if (!_krieg) return pruefTeams(db, Modus.angriff, anzahl: 8);
+    final tank = team[2].element;
+    return _angreiferJe[tank] ??=
+        kriegsAngreifer(db, regel: _regel, regelFarbe: _aktiveFarbe, tankFarbe: tank, anzahl: 6);
+  }
 
   static List<String> get _pos => [tx('Flanke', 'Flank'), tx('Flügel', 'Wing'), 'Tank', tx('Flügel', 'Wing'), tx('Flanke', 'Flank')];
 
@@ -76,41 +116,69 @@ class _VerteidigungsCheckSeiteState extends State<VerteidigungsCheckSeite> {
       if (!mounted) return;
       final sammlung = SammlungScope.lesen(context);
       final p = eigenerPool(context, db);
-      final angreifer = pruefTeams(db, Modus.angriff, anzahl: 8);
+      if (_krieg) _angreiferJe.clear();
+      final angreifer = _angreiferFuer(db, team);
       if (angreifer.isEmpty) throw StateError(tx('Keine Prüf-Teams gefunden', 'No test teams found'));
       final b = TeamBuilder(Analyse(db), kraftVon: p.kraft, werteVon: p.werte, talentVon: p.talent, truppenInventar: p.truppen);
       final besten = ([...p.pool]..sort((x, y) => b.kraft(y).compareTo(b.kraft(x)))).take(10).toList();
       final mass = eigenerMassstab(eigeneEinheiten(db, sammlung, besten, modus: Modus.angriff));
       final reihen = aufstellung ? [team, ...b.aufstellungenTop(team, 8).where((a) => !_gleich(a, team))] : [team];
-      final erg = await kandidatenPruefen(
-        db,
-        [for (final r in reihen) eigeneEinheiten(db, sammlung, r, modus: Modus.verteidigung)],
-        angreifer,
-        verteidigt: true,
-        zielStaerke: mass.staerke * _staerke,
-        talent: mass.talent,
-        kaempfe: aufstellung ? (_kaempfe ~/ 2).clamp(40, 100) : _kaempfe,
-        fortschritt: (f, n) {
-          if (mounted) {
-            setState(() {
-              _status = aufstellung
-                  ? tx('Teste Aufstellungen $f/$n', 'Testing formations $f/$n')
-                  : tx('Kämpfe laufen …', 'Fighting …');
-              _anteil = f / n;
-            });
-          }
-        },
-      );
+      // Im Krieg greifen Gegner mit der Farbe an, die den Tank doppelt trifft – deshalb bekommt jede
+      // Aufstellung die Angreifer passend zu ihrem Tank (gerecht verglichen).
+      final gruppen = <List<int>>[];
+      if (_krieg) {
+        final jeTank = <String, List<int>>{};
+        for (var i = 0; i < reihen.length; i++) {
+          (jeTank[reihen[i][2].element] ??= []).add(i);
+        }
+        gruppen.addAll(jeTank.values);
+      } else {
+        gruppen.add([for (var i = 0; i < reihen.length; i++) i]);
+      }
+      final erg = List<PruefErgebnis?>.filled(reihen.length, null);
+      final gesamt = reihen.length;
+      var fertig = 0;
+      for (final g in gruppen) {
+        final gegner = _angreiferFuer(db, reihen[g.first]);
+        if (gegner.isEmpty) continue;
+        final teil = await kandidatenPruefen(
+          db,
+          [for (final i in g) eigeneEinheiten(db, sammlung, reihen[i], modus: Modus.verteidigung)],
+          gegner,
+          verteidigt: true,
+          zielStaerke: mass.staerke * _staerke,
+          talent: mass.talent,
+          kaempfe: aufstellung ? (_kaempfe ~/ 2).clamp(40, 100) : _kaempfe,
+          regel: _aktiveRegel,
+          regelFarbe: _aktiveFarbe,
+          fortschritt: (f, n) {
+            if (mounted) {
+              setState(() {
+                _status = aufstellung
+                    ? tx('Teste Aufstellungen ${fertig + f}/$gesamt', 'Testing formations ${fertig + f}/$gesamt')
+                    : tx('Kämpfe laufen …', 'Fighting …');
+                _anteil = (fertig + f) / gesamt;
+              });
+            }
+          },
+        );
+        for (var k = 0; k < g.length && k < teil.length; k++) {
+          erg[g[k]] = teil[k];
+        }
+        fertig += g.length;
+      }
+      if (erg[0] == null) throw StateError(tx('Keine Prüf-Teams gefunden', 'No test teams found'));
       if (!mounted) return;
       setState(() {
         _angreifer = angreifer;
+        _imKriegGeprueft = _krieg;
         if (aufstellung) {
           var beste = 0;
           for (var i = 1; i < erg.length; i++) {
-            if (erg[i].gesamt > erg[beste].gesamt) beste = i;
+            if (erg[i] != null && erg[i]!.gesamt > erg[beste]!.gesamt) beste = i;
           }
           // Nur als besser melden, wenn der Unterschied deutlich ist
-          _besser = beste > 0 && erg[beste].gesamt - erg[0].gesamt >= 0.03 ? (reihen[beste], erg[beste]) : null;
+          _besser = beste > 0 && erg[beste]!.gesamt - erg[0]!.gesamt >= 0.03 ? (reihen[beste], erg[beste]!) : null;
           _erg ??= erg[0];
           _geprueft ??= team;
           if (_besser == null) _status = tx('Deine Aufstellung ist schon die beste der getesteten.', 'Your formation is already the best tested.');
@@ -122,11 +190,16 @@ class _VerteidigungsCheckSeiteState extends State<VerteidigungsCheckSeite> {
       });
       if (!aufstellung) {
         // Vergleichswert: 3 starke Prüf-Verteidigungen gleicher Stärke gegen dieselben Angreifer
-        final key = '${db.version}|${mass.staerke.round()}|${mass.talent}|$_staerke';
+        final tank = team[2].element;
+        final key = '${db.version}|${mass.staerke.round()}|${mass.talent}|$_staerke|'
+            '${_krieg ? 'krieg|${_regel.name}|${_aktiveFarbe ?? '-'}|$tank' : 'ueberfall'}';
         var vgl = _vergleichCache[key];
         if (vgl == null) {
           if (mounted) setState(() => _status = tx('Berechne Vergleichswert …', 'Computing reference value …'));
-          final refs = pruefTeams(db, Modus.verteidigung, anzahl: 6).take(3).toList();
+          // Im Krieg: typische starke Verteidigungen mit demselben Tank gegen dieselben Kriegs-Angreifer
+          final refs = (_krieg ? pruefTeams(db, Modus.verteidigung, anzahl: 6, tankFarbe: tank) : pruefTeams(db, Modus.verteidigung, anzahl: 6))
+              .take(3)
+              .toList();
           final ve = await kandidatenPruefen(
             db,
             [for (final r in refs) pruefEinheiten(r.helden, mass.staerke, mass.talent)],
@@ -135,6 +208,8 @@ class _VerteidigungsCheckSeiteState extends State<VerteidigungsCheckSeite> {
             zielStaerke: mass.staerke * _staerke,
             talent: mass.talent,
             kaempfe: 50,
+            regel: _aktiveRegel,
+            regelFarbe: _aktiveFarbe,
           );
           if (ve.isNotEmpty) {
             vgl = (ve.map((x) => x.gesamt).reduce((a, b) => a + b) / ve.length * 100).round();
@@ -197,6 +272,69 @@ class _VerteidigungsCheckSeiteState extends State<VerteidigungsCheckSeite> {
                   'Left to right as in the game. Stats, emblems and troops come from your collection.'),
               style: t.textTheme.bodySmall),
         ]),
+        Abschnitt(tx('Wofür prüfen?', 'Check for what?'), icon: Icons.flag, kinder: [
+          Wrap(spacing: 6, runSpacing: 4, children: [
+            ChoiceChip(
+              avatar: const Icon(Icons.bolt, size: 18),
+              label: Text(tx('Überfälle', 'Raids')),
+              selected: !_krieg,
+              onSelected: _laeuft
+                  ? null
+                  : (_) => setState(() {
+                        _krieg = false;
+                        _erg = null;
+                        _besser = null;
+                      }),
+            ),
+            ChoiceChip(
+              avatar: const Icon(Icons.flag, size: 18),
+              label: Text(tx('Allianzkrieg', 'Alliance war')),
+              selected: _krieg,
+              onSelected: _laeuft
+                  ? null
+                  : (_) => setState(() {
+                        _krieg = true;
+                        _erg = null;
+                        _besser = null;
+                      }),
+            ),
+          ]),
+          if (_krieg) ...[
+            const SizedBox(height: 10),
+            KriegsRegelWahl(
+              regel: _regel,
+              farbe: _regelFarbe,
+              onChanged: (r, f) => setState(() {
+                _regel = r;
+                _regelFarbe = f;
+                _angreiferJe.clear();
+              }),
+            ),
+            if (_team.every((h) => h != null)) ...[
+              const Divider(height: 22),
+              Text(tx('Schnell-Check (ohne Simulator)', 'Quick check (no simulator)'), style: t.textTheme.titleSmall),
+              const SizedBox(height: 6),
+              KriegsBewertungAnzeige(
+                regel: _regel,
+                regelFarbe: _aktiveFarbe,
+                bewertung: kriegsBewerten(
+                  TeamBuilder(Analyse(widget.db), regel: _regel, regelFarbe: _aktiveFarbe, imKrieg: true),
+                  _team.whereType<Held>().toList(),
+                  verteidigung: true,
+                ),
+              ),
+            ],
+            const SizedBox(height: 4),
+            Text(
+                tx('Im Simulator greifen 6 Kriegsteams an, die zur Regel passen und die Farbe mitbringen, die deinen Tank doppelt trifft – so wie Gegner im Krieg angreifen.',
+                    'In the simulator, 6 war teams attack that fit the rule and bring the color that hits your tank double – just like enemies attack in war.'),
+                style: t.textTheme.bodySmall),
+          ] else
+            Text(
+                tx('Überfälle: 8 starke, gemischte Angriffsteams ohne Kriegsregel.',
+                    'Raids: 8 strong, mixed attack teams without war rule.'),
+                style: t.textTheme.bodySmall),
+        ]),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -222,7 +360,7 @@ class _VerteidigungsCheckSeiteState extends State<VerteidigungsCheckSeite> {
               child: FilledButton.icon(
                 onPressed: _laeuft ? null : () => _pruefen(),
                 icon: const Icon(Icons.shield),
-                label: Text(tx('Verteidigung prüfen', 'Check defense')),
+                label: Text(_krieg ? tx('Kriegs-Verteidigung prüfen', 'Check war defense') : tx('Verteidigung prüfen', 'Check defense')),
               ),
             ),
             if (_laeuft) ...[
@@ -274,8 +412,11 @@ class _VerteidigungsCheckSeiteState extends State<VerteidigungsCheckSeite> {
             ]),
             const SizedBox(height: 4),
             Text(
-                tx('gegen ${erg.jeTeam.length} starke Angriffsteams',
-                    'against ${erg.jeTeam.length} strong attack teams'),
+                _imKriegGeprueft
+                    ? tx('gegen ${erg.jeTeam.length} Kriegsteams · ${regelName(_regel)} · Angreifer stark gegen deinen ${elementName(team[2].element)}-Tank',
+                        'against ${erg.jeTeam.length} war teams · ${regelName(_regel)} · attackers strong vs your ${elementName(team[2].element)} tank')
+                    : tx('gegen ${erg.jeTeam.length} starke Angriffsteams (Überfall)',
+                        'against ${erg.jeTeam.length} strong attack teams (raid)'),
                 style: t.textTheme.bodySmall),
             if (_vergleich != null) ...[
               const SizedBox(height: 6),
@@ -326,7 +467,12 @@ class _VerteidigungsCheckSeiteState extends State<VerteidigungsCheckSeite> {
             for (final i in reihenfolge)
               if (i < _angreifer.length)
                 InkWell(
-                  onTap: () => duellOeffnen(context, widget.db, meins: team, gegner: _angreifer[i].helden, verteidigt: true),
+                  onTap: () => duellOeffnen(context, widget.db,
+                      meins: team,
+                      gegner: _angreifer[i].helden,
+                      verteidigt: true,
+                      regel: _imKriegGeprueft ? _regel : KriegsRegel.keine,
+                      regelFarbe: _imKriegGeprueft ? _aktiveFarbe : null),
                   child: Padding(
                     padding: const EdgeInsets.symmetric(vertical: 4),
                     child: Row(children: [
@@ -382,6 +528,7 @@ class _VerteidigungsCheckSeiteState extends State<VerteidigungsCheckSeite> {
                   _erg = besser.$2;
                   _geprueft = besser.$1;
                   _besser = null;
+                  if (_imKriegGeprueft) _angreifer = _angreiferJe[besser.$1[2].element] ?? _angreifer;
                 }),
                 child: Text(tx('Diese Aufstellung übernehmen', 'Use this formation')),
               ),
@@ -395,8 +542,12 @@ class _VerteidigungsCheckSeiteState extends State<VerteidigungsCheckSeite> {
 }
 
 /// Einstieg von anderen Seiten
-Future<void> verteidigungPruefen(BuildContext context, Datenbank db, List<Held> team) =>
-    Navigator.push(context, MaterialPageRoute(builder: (_) => VerteidigungsCheckSeite(db: db, team: team)));
+Future<void> verteidigungPruefen(BuildContext context, Datenbank db, List<Held> team,
+        {bool krieg = false, KriegsRegel? regel, String? regelFarbe}) =>
+    Navigator.push(
+        context,
+        MaterialPageRoute(
+            builder: (_) => VerteidigungsCheckSeite(db: db, team: team, krieg: krieg, regel: regel, regelFarbe: regelFarbe)));
 
 /// Fehlertext auf die erste Zeile kürzen
 String _kurz(Object e) {

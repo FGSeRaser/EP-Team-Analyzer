@@ -9,14 +9,17 @@ import '../daten/truppen.dart';
 import '../daten/truppen_besitz.dart';
 import '../daten/datenbank.dart';
 import '../daten/gegner_stand.dart';
+import '../daten/kriegsregel.dart';
 import '../daten/meine_teams.dart';
 import '../daten/sammlung.dart';
 import '../daten/sprache.dart';
 import 'gegner_held_sheet.dart';
 import 'held_detail.dart';
 import 'helden_liste.dart';
+import 'kriegsregel_wahl.dart';
 import 'meine_truppen_seite.dart';
 import 'sammlung_scope.dart';
+import 'verteidigung_check_seite.dart' show verteidigungPruefen;
 import 'widgets.dart';
 
 class TeamCheck extends StatefulWidget {
@@ -51,9 +54,24 @@ class _TeamCheckState extends State<TeamCheck> {
   GespeichertesTeam? _team;
   String _gespeichert = '';
 
+  /// Kriegs-Check: Regel, Angriff oder Verteidigung, Gegner-Tankfarbe (Angriff)
+  KriegsRegel _regel = KriegsRegel.keine;
+  String? _regelFarbe;
+  bool _kriegVert = false;
+  String? _gegnerTank;
+
   @override
   void initState() {
     super.initState();
+    _kriegVert = (widget.team?.zweck ?? (widget.zweck == null ? null : modusZweck(widget.zweck!))) == 'verteidigung';
+    kriegsRegelLaden().then((r) {
+      if (mounted) {
+        setState(() {
+          _regel = r.$1;
+          _regelFarbe = r.$2;
+        });
+      }
+    });
     final sammlung = SammlungScope.lesen(context);
     final team = widget.team;
     if (team != null) {
@@ -526,6 +544,7 @@ class _TeamCheckState extends State<TeamCheck> {
                   ),
                 ),
             ]),
+            _kriegsCheck(t, team),
             Abschnitt(tx('Überblick', 'Overview'), icon: Icons.insights, kinder: [
               Text(tx('Kraft gesamt: ${bericht.kraft}', 'Total power: ${bericht.kraft}')),
               const SizedBox(height: 6),
@@ -604,6 +623,94 @@ class _TeamCheckState extends State<TeamCheck> {
       ),
     ),
     );
+  }
+
+  /// Kriegs-Check: passt das Team zur Kriegsregel und Tankfarbe? (Angriff oder Kriegs-Verteidigung)
+  Widget _kriegsCheck(ThemeData t, List<Held> team) {
+    final farbe = regelMitFarbe(_regel) ? _regelFarbe : null;
+    final komplett = _slots.every((h) => h != null);
+    final b = TeamBuilder(Analyse(widget.db), regel: _regel, regelFarbe: farbe, imKrieg: true);
+    final bewertung = kriegsBewerten(
+      b,
+      _kriegVert && komplett ? _slots.whereType<Held>().toList() : team,
+      verteidigung: _kriegVert && komplett,
+      gegnerTank: _kriegVert ? null : _gegnerTank,
+    );
+    return Abschnitt(tx('Kriegs-Check', 'War check'), icon: Icons.flag, kinder: [
+      KriegsRegelWahl(
+        titel: false,
+        regel: _regel,
+        farbe: _regelFarbe,
+        onChanged: (r, f) => setState(() {
+          _regel = r;
+          _regelFarbe = f;
+        }),
+      ),
+      const SizedBox(height: 6),
+      Wrap(spacing: 6, runSpacing: 4, children: [
+        ChoiceChip(
+          label: Text(tx('Kriegsangriff', 'War attack')),
+          selected: !_kriegVert,
+          onSelected: (_) => setState(() => _kriegVert = false),
+        ),
+        ChoiceChip(
+          label: Text(tx('Kriegs-Verteidigung', 'War defense')),
+          selected: _kriegVert,
+          onSelected: (_) => setState(() => _kriegVert = true),
+        ),
+      ]),
+      if (!_kriegVert) ...[
+        const SizedBox(height: 8),
+        Text(tx('🎯 Gegner-Tankfarbe', '🎯 Enemy tank color'), style: t.textTheme.titleSmall),
+        const SizedBox(height: 4),
+        Wrap(spacing: 6, runSpacing: 4, children: [
+          ChoiceChip(
+            label: Text(tx('Egal', 'Any')),
+            selected: _gegnerTank == null,
+            onSelected: (_) => setState(() => _gegnerTank = null),
+          ),
+          for (final f in elementFarben.keys)
+            ChoiceChip(
+              avatar: CircleAvatar(backgroundColor: elementFarben[f], radius: 7),
+              label: Text(elementName(f)),
+              selected: _gegnerTank == f,
+              onSelected: (_) => setState(() => _gegnerTank = f),
+            ),
+        ]),
+      ] else if (!komplett)
+        Padding(
+          padding: const EdgeInsets.only(top: 8),
+          child: Text(tx('Setz alle 5 Plätze – der Tank ist die Mitte. Dann prüft die App auch die Farbe der Angreifer.',
+              'Fill all 5 slots – the tank is the center. Then the app also checks the attackers\' color.'),
+              style: t.textTheme.bodySmall),
+        ),
+      const Divider(height: 22),
+      if (_regel == KriegsRegel.keine && bewertung.hinweise.isEmpty)
+        Text(tx('Wähle oben die Kriegsregel des aktuellen Kriegs – dann siehst du, welche Helden passen.',
+            'Pick the current war rule above – then you see which heroes fit.'), style: t.textTheme.bodySmall),
+      KriegsBewertungAnzeige(bewertung: bewertung, regel: _regel, regelFarbe: farbe),
+      if (_kriegVert && komplett) ...[
+        const SizedBox(height: 8),
+        SizedBox(
+          width: double.infinity,
+          child: FilledButton.icon(
+            onPressed: () => verteidigungPruefen(context, widget.db, _slots.whereType<Held>().toList(),
+                krieg: true, regel: _regel, regelFarbe: farbe),
+            icon: const Icon(Icons.shield),
+            label: Text(tx('Kriegs-Verteidigung im Simulator prüfen', 'Check war defense in the simulator')),
+          ),
+        ),
+        const SizedBox(height: 4),
+        SizedBox(
+          width: double.infinity,
+          child: OutlinedButton.icon(
+            onPressed: () => verteidigungPruefen(context, widget.db, _slots.whereType<Held>().toList()),
+            icon: const Icon(Icons.bolt),
+            label: Text(tx('Als Überfall-Verteidigung prüfen', 'Check as raid defense')),
+          ),
+        ),
+      ],
+    ]);
   }
 
   Widget _truppenZeile(ThemeData t, int platz, Held h, EigeneTruppe? tr) {

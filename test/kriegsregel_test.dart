@@ -10,6 +10,9 @@ import 'package:ep_team_analyzer/daten/datenbank.dart';
 import 'package:ep_team_analyzer/daten/kriegsregel.dart';
 import 'package:ep_team_analyzer/daten/team_builder.dart';
 import 'package:ep_team_analyzer/sim/kampf.dart';
+import 'package:ep_team_analyzer/sim/duell.dart';
+import 'package:ep_team_analyzer/sim/pruefung.dart';
+import 'package:ep_team_analyzer/ui/kriegsregel_wahl.dart';
 
 Datenbank _lade() {
   final j = jsonDecode(File('assets/data/helden.json').readAsStringSync()) as Map<String, dynamic>;
@@ -131,5 +134,48 @@ void main() {
       kampf.spielen();
       expect(kampf.runde, greaterThan(0), reason: r.name);
     }
+  });
+
+  test('Kriegs-Angreifer: passen zur Regel und treffen den Tank der Verteidigung doppelt', () {
+    final teams = kriegsAngreifer(db, regel: KriegsRegel.blutigerKrieg, tankFarbe: 'rot', anzahl: 6);
+    expect(teams.length, greaterThanOrEqualTo(4));
+    for (final t in teams) {
+      expect(t.helden.length, 5);
+      final blau = t.helden.where((h) => farbVorteil(h.element, 'rot') == 1).length;
+      expect(blau, greaterThanOrEqualTo(3), reason: t.helden.map((h) => '${h.nameL}/${h.element}').join(', '));
+      expect(t.helden.where((h) => TeamBuilder.hauptRolle(h) == 'heiler'), isEmpty);
+    }
+    // Jeder Held nur einmal (wie im Krieg)
+    final ids = teams.expand((t) => t.helden.map((h) => h.basisId)).toList();
+    expect(ids.toSet().length, ids.length);
+  });
+
+  test('Kriegs-Bewertung: Tankfarbe der Verteidigung und Regel-Punkte', () {
+    final rot = pool.where((h) => h.element == 'rot').take(5).toList();
+    expect(rot.length, 5);
+    final b = TeamBuilder(Analyse(db), regel: KriegsRegel.blutigerKrieg, imKrieg: true);
+    final v = kriegsBewerten(b, rot, verteidigung: true);
+    expect(v.angreiferFarbe, 'blau');
+    expect(v.schwach, 5);
+    expect(v.regelPunkte, inInclusiveRange(0, 100));
+    expect(v.hinweise, isNotEmpty);
+    // Heiler-Team im Blutigen Krieg passt schlechter als ein Team ohne Heiler
+    final heiler = pool.where((h) => TeamBuilder.hauptRolle(h) == 'heiler').take(5).toList();
+    final keine = pool.where((h) => TeamBuilder.hauptRolle(h) == 'flaeche').take(5).toList();
+    expect(kriegsBewerten(b, heiler, verteidigung: false).regelPunkte,
+        lessThan(kriegsBewerten(b, keine, verteidigung: false).regelPunkte));
+    // Angriff gegen einen Tank: Vorteil zählt
+    final a = kriegsBewerten(b, pool.where((h) => h.element == 'blau').take(5).toList(), verteidigung: false, gegnerTank: 'rot');
+    expect(a.stark, 5);
+  });
+
+  test('Duell mit Kriegsregel läuft durch', () {
+    final namen = ['Daemon', 'Cleopatra', 'Shaw', 'Zarga', 'Starlass'];
+    Held held(String n) => db.helden.firstWhere((x) => (x.name == n || x.nameEn == n) && x.kostuemVon == null && !x.kommend);
+    final a = [for (final n in namen) SimEinheit(held(n), 1400, 1300, 2500, talent: 20)];
+    final v = [for (final n in namen.reversed) SimEinheit(held(n), 1400, 1300, 2500, talent: 20)];
+    final e = duellRechnenSync(a, v, kaempfe: 20, regel: KriegsRegel.untoteHorde);
+    expect(e.kaempfe, 20);
+    expect(e.siegChance, inInclusiveRange(0, 1));
   });
 }

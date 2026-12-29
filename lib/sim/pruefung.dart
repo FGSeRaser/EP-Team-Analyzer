@@ -74,6 +74,30 @@ List<PruefTeam> pruefTeams(Datenbank db, Modus modus, {int anzahl = 6, String? t
   return teams;
 }
 
+/// Angriffsteams für den Allianzkrieg: so, wie Gegner im Krieg angreifen –
+/// passend zur Kriegsregel und mit der Farbe, die den Tank der Verteidigung doppelt trifft.
+List<PruefTeam> kriegsAngreifer(Datenbank db,
+    {KriegsRegel regel = KriegsRegel.keine, String? regelFarbe, String? tankFarbe, int anzahl = 6}) {
+  final key = 'krieg|${db.version}|${regel.name}|${regelFarbe ?? '-'}|${tankFarbe ?? '-'}|$anzahl';
+  final alt = _cache[key];
+  if (alt != null) return alt;
+  final aktuell = db.helden.where((h) => !h.kommend && h.kostuemVon == null && h.sterne == 5 && h.datum.length >= 7).toList();
+  if (aktuell.length < 5) return const [];
+  final neuestes = aktuell.map((h) => h.datum).reduce((a, b) => a.compareTo(b) >= 0 ? a : b);
+  final j = int.tryParse(neuestes.substring(0, 4)) ?? 2026, mo = int.tryParse(neuestes.substring(5, 7)) ?? 1;
+  // Helden der letzten 24 Monate – im Krieg braucht man mehr Helden als für einen Überfall
+  final grenzeMonat = j * 12 + mo - 1 - 24;
+  final grenze = '${grenzeMonat ~/ 12}-${(grenzeMonat % 12 + 1).toString().padLeft(2, '0')}';
+  final pool = aktuell.where((h) => h.datum.compareTo(grenze) >= 0).toList();
+  final b = TeamBuilder(Analyse(db), regel: regel, regelFarbe: regelFarbe, tankFarbe: tankFarbe);
+  final teams = [
+    for (final v in b.krieg(pool, teams: anzahl))
+      if (v.helden.length == 5) PruefTeam(v.helden),
+  ];
+  _cache[key] = teams;
+  return teams;
+}
+
 /// Prüf-Team als Kämpfer – Werte auf [zielStaerke] (Durchschnitt je Held) angepasst
 List<SimEinheit> pruefEinheiten(List<Held> team, double zielStaerke, int talent) => [
       for (final h in team)

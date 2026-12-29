@@ -4,6 +4,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../daten/kriegsregel.dart';
 import '../daten/ausbau.dart';
 import '../daten/datenbank.dart';
 import '../daten/gegner_stand.dart';
@@ -17,6 +18,7 @@ import '../sim/kampf.dart';
 import '../sim/sim_aufbau.dart';
 import 'gegner_held_sheet.dart';
 import 'helden_liste.dart';
+import 'kriegsregel_wahl.dart';
 import 'sammlung_scope.dart';
 import 'widgets.dart';
 
@@ -26,7 +28,19 @@ class DuellSeite extends StatefulWidget {
   final List<Held?>? gegner;
   final Map<int, GegnerStand>? gegnerStand;
   final bool verteidigt;
-  const DuellSeite({super.key, required this.db, this.meins, this.gegner, this.gegnerStand, this.verteidigt = false});
+
+  /// Allianzkrieg: Kriegsregel, die im Kampf gilt
+  final KriegsRegel regel;
+  final String? regelFarbe;
+  const DuellSeite(
+      {super.key,
+      required this.db,
+      this.meins,
+      this.gegner,
+      this.gegnerStand,
+      this.verteidigt = false,
+      this.regel = KriegsRegel.keine,
+      this.regelFarbe});
 
   @override
   State<DuellSeite> createState() => _DuellSeiteState();
@@ -36,6 +50,8 @@ class _DuellSeiteState extends State<DuellSeite> {
   late final List<Held?> _meins = List<Held?>.generate(5, (i) => i < (widget.meins?.length ?? 0) ? widget.meins![i] : null);
   late final List<Held?> _gegner = List<Held?>.generate(5, (i) => i < (widget.gegner?.length ?? 0) ? widget.gegner![i] : null);
   late final Map<int, GegnerStand> _stand = {...?widget.gegnerStand};
+  late KriegsRegel _regel = widget.regel;
+  late String? _regelFarbe = widget.regelFarbe;
 
   /// Eigene Helden: Ausbau für die Simulation geändert (Level, Limit Break, Talente, Kostüme)
   final Map<int, GegnerStand> _eigenStand = {};
@@ -194,8 +210,10 @@ class _DuellSeiteState extends State<DuellSeite> {
       final famEigen = familienWerte(db, meine);
       final famFremd = familienWerte(db, gegner.map((g) => g.$2).toList());
       final erg = _meinTeamVerteidigt
-          ? await duellRechnen(fremd, eigen, kaempfe: _kaempfe, famA: famFremd, famV: famEigen)
-          : await duellRechnen(eigen, fremd, kaempfe: _kaempfe, famA: famEigen, famV: famFremd);
+          ? await duellRechnen(fremd, eigen,
+              kaempfe: _kaempfe, famA: famFremd, famV: famEigen, regel: _regel, regelFarbe: _regelFarbe)
+          : await duellRechnen(eigen, fremd,
+              kaempfe: _kaempfe, famA: famEigen, famV: famFremd, regel: _regel, regelFarbe: _regelFarbe);
       if (mounted) {
         setState(() {
           _erg = erg;
@@ -315,6 +333,26 @@ class _DuellSeiteState extends State<DuellSeite> {
                 title: Text(tx('Mein Team verteidigt', 'My team defends')),
                 subtitle: Text(tx('Testet deine Verteidigung: das andere Team greift an.',
                     'Tests your defense: the other team attacks.')),
+              ),
+              ExpansionTile(
+                tilePadding: EdgeInsets.zero,
+                childrenPadding: const EdgeInsets.only(bottom: 8),
+                leading: const Icon(Icons.flag),
+                title: Text(_regel == KriegsRegel.keine
+                    ? tx('Kriegsregel: keine (Überfall)', 'War rule: none (raid)')
+                    : tx('Kriegsregel: ${regelName(_regel)}', 'War rule: ${regelName(_regel)}')),
+                children: [
+                  KriegsRegelWahl(
+                    titel: false,
+                    regel: _regel,
+                    farbe: _regelFarbe,
+                    onChanged: (r, f) => setState(() {
+                      _regel = r;
+                      _regelFarbe = f;
+                      _erg = null;
+                    }),
+                  ),
+                ],
               ),
               Row(children: [
                 Text(tx('Kämpfe:', 'Fights:')),
@@ -516,9 +554,20 @@ class _DuellSeiteState extends State<DuellSeite> {
 
 /// Kurzer Einstieg von anderen Seiten (z. B. Konter-Team gegen gescannten Gegner)
 Future<void> duellOeffnen(BuildContext context, Datenbank db,
-        {List<Held?>? meins, List<Held?>? gegner, Map<int, GegnerStand>? gegnerStand, bool verteidigt = false}) =>
+        {List<Held?>? meins,
+        List<Held?>? gegner,
+        Map<int, GegnerStand>? gegnerStand,
+        bool verteidigt = false,
+        KriegsRegel regel = KriegsRegel.keine,
+        String? regelFarbe}) =>
     Navigator.push(
         context,
         MaterialPageRoute(
-            builder: (_) =>
-                DuellSeite(db: db, meins: meins, gegner: gegner, gegnerStand: gegnerStand, verteidigt: verteidigt)));
+            builder: (_) => DuellSeite(
+                db: db,
+                meins: meins,
+                gegner: gegner,
+                gegnerStand: gegnerStand,
+                verteidigt: verteidigt,
+                regel: regel,
+                regelFarbe: regelFarbe)));

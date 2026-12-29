@@ -5,6 +5,7 @@ import 'dart:isolate';
 import 'dart:math' as math;
 
 import '../daten/datenbank.dart';
+import '../daten/kriegsregel.dart';
 import '../daten/truppen.dart';
 import '../daten/truppen_besitz.dart';
 import 'kampf.dart';
@@ -122,7 +123,12 @@ class DuellErgebnis {
 
 /// Duell rechnen (ohne Isolate) – für Tests und als Kern
 DuellErgebnis duellRechnenSync(List<SimEinheit> angriff, List<SimEinheit> verteidigung,
-    {int kaempfe = 300, int seed = 1, Map<String, double> famA = const {}, Map<String, double> famV = const {}}) {
+    {int kaempfe = 300,
+    int seed = 1,
+    Map<String, double> famA = const {},
+    Map<String, double> famV = const {},
+    KriegsRegel regel = KriegsRegel.keine,
+    String? regelFarbe}) {
   final r = math.Random(seed);
   var siege = 0, runden = 0;
   final sumA = List.generate(angriff.length, (_) => [0.0, 0.0, 0.0, 0.0]);
@@ -132,7 +138,7 @@ DuellErgebnis duellRechnenSync(List<SimEinheit> angriff, List<SimEinheit> vertei
   for (var i = 0; i < kaempfe; i++) {
     final a = [for (var p = 0; p < angriff.length; p++) Kaempfer(angriff[p], 0, p, familie: famA)];
     final v = [for (var p = 0; p < verteidigung.length; p++) Kaempfer(verteidigung[p], 1, p, familie: famV)];
-    final k = Kampf(a, v, r, mitLog: i == 0);
+    final k = Kampf(a, v, r, mitLog: i == 0, regel: regel, regelFarbe: regelFarbe);
     final sieg = k.spielen();
     if (sieg) siege++;
     runden += k.runde;
@@ -167,5 +173,11 @@ DuellErgebnis duellRechnenSync(List<SimEinheit> angriff, List<SimEinheit> vertei
 
 /// Duell im Hintergrund rechnen, damit die App flüssig bleibt
 Future<DuellErgebnis> duellRechnen(List<SimEinheit> angriff, List<SimEinheit> verteidigung,
-        {int kaempfe = 300, int seed = 1, Map<String, double> famA = const {}, Map<String, double> famV = const {}}) =>
-    Isolate.run(() => duellRechnenSync(angriff, verteidigung, kaempfe: kaempfe, seed: seed, famA: famA, famV: famV));
+        {int kaempfe = 300,
+        int seed = 1,
+        Map<String, double> famA = const {},
+        Map<String, double> famV = const {},
+        KriegsRegel regel = KriegsRegel.keine,
+        String? regelFarbe}) =>
+    Isolate.run(() => duellRechnenSync(angriff, verteidigung,
+        kaempfe: kaempfe, seed: seed, famA: famA, famV: famV, regel: regel, regelFarbe: regelFarbe));
