@@ -5,10 +5,12 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../daten/analyse.dart';
 import '../daten/ausbau.dart';
 import '../daten/datenbank.dart';
+import '../daten/kriegsregel.dart';
 import '../daten/sprache.dart';
 import '../daten/team_builder.dart';
 import '../daten/titan.dart';
@@ -42,12 +44,84 @@ class _TeamBuilderSeiteState extends State<TeamBuilderSeite> {
   bool _laeuft = false;
   List<TeamVorschlag>? _ergebnis;
 
+  /// Allianzkrieg: Regel, Regel-Farbe, Angriff/Verteidigung, Tankfarbe
+  KriegsRegel _regel = KriegsRegel.keine;
+  String? _regelFarbe;
+  bool _kriegVert = false;
+
+  /// Krieg-Angriff: Farbe des Gegner-Tanks · Verteidigung: Farbe des eigenen Tanks (null = egal)
+  String? _tankFarbe;
+
+  /// Krieg-Angriff: je Team eine andere Gegner-Tankfarbe (Feuer, Eis, Natur, Heilig, Finster, beliebig)
+  bool _jeTankfarbe = false;
+  static const _tankReihe = <String?>['rot', 'blau', 'gruen', 'gelb', 'lila', null];
+
+  bool get _kriegAngriff => _modus == Modus.krieg && !_kriegVert;
+
+  /// Womit der Builder tatsächlich rechnet (Kriegs-Verteidigung = Verteidigung mit Kriegsregel)
+  Modus get _bauModus => _modus == Modus.krieg && _kriegVert ? Modus.verteidigung : _modus;
+
+  @override
+  void initState() {
+    super.initState();
+    _kriegEinstellungenLaden();
+  }
+
+  Future<void> _kriegEinstellungenLaden() async {
+    final p = await SharedPreferences.getInstance();
+    final r = p.getString('krieg_regel');
+    if (!mounted) return;
+    setState(() {
+      _regel = KriegsRegel.values.firstWhere((x) => x.name == r, orElse: () => KriegsRegel.keine);
+      _regelFarbe = p.getString('krieg_regel_farbe');
+    });
+  }
+
+  Future<void> _kriegEinstellungenSpeichern() async {
+    final p = await SharedPreferences.getInstance();
+    await p.setString('krieg_regel', _regel.name);
+    if (_regelFarbe == null) {
+      await p.remove('krieg_regel_farbe');
+    } else {
+      await p.setString('krieg_regel_farbe', _regelFarbe!);
+    }
+  }
+
+  TeamBuilder _builder(({List<Held> pool, Map<String, int> kraft, Map<String, Stand> werte, List<EigeneTruppe> truppen, Map<String, int> talent}) p,
+          {math.Random? zufall, List<Set<String>> schonGezeigt = const []}) =>
+      TeamBuilder(
+        Analyse(widget.db),
+        kraftVon: p.kraft,
+        werteVon: p.werte,
+        talentVon: p.talent,
+        farbMuster: _farbMuster,
+        farbWunsch: _farbWunsch,
+        truppenInventar: p.truppen,
+        zufall: zufall,
+        schonGezeigt: schonGezeigt,
+        titan: _modus == Modus.titan ? _titan : null,
+        regel: _modus == Modus.krieg ? _regel : KriegsRegel.keine,
+        regelFarbe: _modus == Modus.krieg && regelMitFarbe(_regel) ? _regelFarbe : null,
+        tankFarbe: (_modus == Modus.krieg || _modus == Modus.verteidigung) && !_jeTankfarbe ? _tankFarbe : null,
+        imKrieg: _modus == Modus.krieg && _kriegVert,
+      );
+
+  List<TeamVorschlag> _rechnen(TeamBuilder b, List<Held> pool) {
+    if (_kriegAngriff) return b.krieg(pool, tankFarben: _jeTankfarbe ? _tankReihe : null);
+    return b.baue(pool, _bauModus, titanFarbe: _modus == Modus.titan ? _titan.farbe : null);
+  }
+
+  /// Gegner-Tankfarbe des Kriegsteams Nr. [i] (für Titel und Prüf-Teams)
+  String? _tankFuerTeam(int i) => _jeTankfarbe ? (i < _tankReihe.length ? _tankReihe[i] : null) : _tankFarbe;
+
   /// Kandidaten im Kampfsimulator gegen Prüf-Teams testen
   bool _mitSim = true;
   String? _simStatus;
   double _simAnteil = 0;
   List<PruefErgebnis?> _simErg = const [];
-  List<PruefTeam> _pruefTeams = const [];
+
+  /// Prüf-Teams je angezeigtem Team (im Krieg je Tankfarbe verschieden)
+  List<List<PruefTeam>> _pruefTeams = const [];
 
   /// Welche Sterne der Builder benutzen darf
   final Set<int> _sterne = {3, 4, 5};
@@ -89,28 +163,12 @@ class _TeamBuilderSeiteState extends State<TeamBuilderSeite> {
       _simErg = const [];
     });
     await Future<void>.delayed(const Duration(milliseconds: 50)); // Ladeanzeige zeigen
-    final b = TeamBuilder(
-      Analyse(widget.db),
-      kraftVon: p.kraft,
-      werteVon: p.werte, talentVon: p.talent,
-      farbMuster: _farbMuster,
-      farbWunsch: _farbWunsch,
-      truppenInventar: p.truppen,
-      zufall: wuerfeln ? math.Random() : null,
-      schonGezeigt: wuerfeln ? List.of(_gezeigt) : const [],
-      titan: _modus == Modus.titan ? _titan : null,
-    );
-    var erg = _modus == Modus.krieg
-        ? b.krieg(pool)
-        : b.baue(pool, _modus, titanFarbe: _modus == Modus.titan ? _titan.farbe : null);
+    final b = _builder(p, zufall: wuerfeln ? math.Random() : null, schonGezeigt: wuerfeln ? List.of(_gezeigt) : const []);
+    var erg = _rechnen(b, pool);
     // Alles schon gesehen? Dann wieder von vorn mischen.
     if (erg.isEmpty && wuerfeln) {
       _gezeigt.clear();
-      final b2 = TeamBuilder(Analyse(widget.db),
-          kraftVon: p.kraft, werteVon: p.werte, talentVon: p.talent,
-      farbMuster: _farbMuster,
-      farbWunsch: _farbWunsch, truppenInventar: p.truppen, zufall: math.Random(), titan: _modus == Modus.titan ? _titan : null);
-      erg = _modus == Modus.krieg ? b2.krieg(pool) : b2.baue(pool, _modus, titanFarbe: _modus == Modus.titan ? _titan.farbe : null);
+      erg = _rechnen(_builder(p, zufall: math.Random()), pool);
     }
     var simErg = <PruefErgebnis?>[];
     if (_mitSim && _modus != Modus.titan && mounted) {
@@ -144,7 +202,9 @@ class _TeamBuilderSeiteState extends State<TeamBuilderSeite> {
       TeamBuilder b, List<Held> pool, List<TeamVorschlag> regelErg, bool wuerfeln) async {
     final db = widget.db;
     final sammlung = SammlungScope.lesen(context);
-    final verteidigt = _modus == Modus.verteidigung;
+    final verteidigt = _bauModus == Modus.verteidigung;
+    final regel = _modus == Modus.krieg ? _regel : KriegsRegel.keine;
+    final regelFarbe = _modus == Modus.krieg && regelMitFarbe(_regel) ? _regelFarbe : null;
     void status(String text, double anteil) {
       if (mounted) {
         setState(() {
@@ -156,37 +216,47 @@ class _TeamBuilderSeiteState extends State<TeamBuilderSeite> {
 
     status(tx('Stelle starke Prüf-Teams zusammen …', 'Putting together strong test teams …'), 0);
     await Future<void>.delayed(const Duration(milliseconds: 30));
-    final pruef = pruefTeams(db, verteidigt ? Modus.angriff : Modus.verteidigung, anzahl: 6);
-    _pruefTeams = pruef;
+    final pruef = pruefTeams(db, verteidigt ? Modus.angriff : Modus.verteidigung, anzahl: 6,
+        tankFarbe: verteidigt ? null : (_kriegAngriff ? _tankFuerTeam(0) : null));
+    _pruefTeams = [pruef];
     if (pruef.isEmpty) return (regelErg, <PruefErgebnis?>[]);
     // Maßstab: deine 10 stärksten Helden
     final besten = ([...pool]..sort((x, y) => b.kraft(y).compareTo(b.kraft(x)))).take(10).toList();
     final mass = eigenerMassstab(eigeneEinheiten(db, sammlung, besten, modus: _modus));
-    Modus simMod(List<Held> t) => _modus == Modus.verteidigung ? Modus.verteidigung : Modus.angriff;
+    Modus simMod(List<Held> t) => verteidigt ? Modus.verteidigung : Modus.angriff;
 
-    Future<List<PruefErgebnis>> pruefe(List<List<Held>> teams, String was, double von, double bis) =>
+    Future<List<PruefErgebnis>> pruefe(List<List<Held>> teams, String was, double von, double bis, {List<PruefTeam>? gegen}) =>
         kandidatenPruefen(
           db,
           [for (final t in teams) eigeneEinheiten(db, sammlung, t, modus: simMod(t))],
-          pruef,
+          gegen ?? pruef,
           verteidigt: verteidigt,
           zielStaerke: mass.staerke,
           talent: mass.talent,
           kaempfe: _modus == Modus.krieg ? 60 : 100,
+          regel: regel,
+          regelFarbe: regelFarbe,
           fortschritt: (f, n) => status('$was $f/$n', von + (bis - von) * f / n),
         );
 
-    if (_modus == Modus.krieg) {
+    if (_kriegAngriff) {
       // Für jeden Kriegsplatz mehrere Kandidaten bauen und den stärksten nehmen
       final rest = [...pool];
       final out = <TeamVorschlag>[];
       final ergs = <PruefErgebnis?>[];
+      final jePlatz = <List<PruefTeam>>[];
       for (var platz = 0; platz < 6; platz++) {
+        final tank = _tankFuerTeam(platz);
+        b.tankFarbe = tank;
+        // Prüf-Verteidigungen mit genau dieser Tankfarbe (sonst die allgemeinen)
+        final gegen = tank == null ? pruef : pruefTeams(db, Modus.verteidigung, anzahl: 6, tankFarbe: tank);
+        jePlatz.add(gegen);
         final kand = b.baue(rest, Modus.krieg, anzahl: 4);
         if (kand.isEmpty || kand.first.helden.length < 5) break;
         final e = await pruefe([for (final k in kand) k.helden],
             tx('Kriegsteam ${platz + 1}: Kandidaten im Simulator', 'War team ${platz + 1}: candidates in the simulator'),
-            platz / 6, (platz + 1) / 6);
+            platz / 6, (platz + 1) / 6,
+            gegen: gegen);
         var beste = 0;
         for (var i = 1; i < kand.length; i++) {
           if (e[i].gesamt > e[beste].gesamt + 0.01) beste = i;
@@ -196,17 +266,18 @@ class _TeamBuilderSeiteState extends State<TeamBuilderSeite> {
         final benutzt = kand[beste].helden.map((h) => h.basisId).toSet();
         rest.removeWhere((h) => benutzt.contains(h.basisId));
       }
+      _pruefTeams = jePlatz;
       return (out, ergs);
     }
 
     // Angriff / Verteidigung: bis zu 10 Teams, bei Verteidigung zusätzlich andere Aufstellungen
-    final kand = <TeamVorschlag>[...b.baue(pool, _modus, anzahl: 10)];
+    final kand = <TeamVorschlag>[...b.baue(pool, _bauModus, anzahl: 10)];
     if (kand.isEmpty) return (regelErg, <PruefErgebnis?>[]);
     if (verteidigt) {
       for (final v in kand.take(3).toList()) {
         for (final a in b.aufstellungenTop(v.helden, 3).skip(1)) {
           if (kand.any((k) => _gleicheReihe(k.helden, a))) continue;
-          kand.add(b.erklaere(a, _modus, feste: a));
+          kand.add(b.erklaere(a, _bauModus, feste: a));
         }
       }
     }
@@ -240,14 +311,15 @@ class _TeamBuilderSeiteState extends State<TeamBuilderSeite> {
     return true;
   }
 
-  String _simText(PruefErgebnis e) {
+  String _simText(PruefErgebnis e, int index) {
     if (_pruefTeams.isEmpty || e.jeTeam.isEmpty) return '';
+    final pruef = index < _pruefTeams.length ? _pruefTeams[index] : _pruefTeams.first;
     var schwer = 0;
     for (var i = 1; i < e.jeTeam.length; i++) {
       if (e.jeTeam[i] < e.jeTeam[schwer]) schwer = i;
     }
-    final verteidigt = _modus == Modus.verteidigung;
-    final schwerTeam = schwer < _pruefTeams.length ? _pruefTeams[schwer].namen : '';
+    final verteidigt = _bauModus == Modus.verteidigung;
+    final schwerTeam = schwer < pruef.length ? pruef[schwer].namen : '';
     return verteidigt
         ? tx('Hält ${e.prozent} % der Angriffe von ${e.jeTeam.length} starken Prüf-Teams. Am gefährlichsten: $schwerTeam (${(e.jeTeam[schwer] * 100).round()} % gehalten).',
             'Holds ${e.prozent} % of attacks by ${e.jeTeam.length} strong test teams. Most dangerous: $schwerTeam (${(e.jeTeam[schwer] * 100).round()} % held).')
@@ -309,6 +381,8 @@ class _TeamBuilderSeiteState extends State<TeamBuilderSeite> {
               ]),
             ]),
           ),
+          if (_modus == Modus.krieg) _kriegBereich(t),
+          if (_modus == Modus.verteidigung) _tankBereich(t, eigener: true),
           _farbBereich(t),
           if (_modus == Modus.titan) _titanBereich(t),
           if (_modus != Modus.titan)
@@ -388,13 +462,16 @@ class _TeamBuilderSeiteState extends State<TeamBuilderSeite> {
               TeamKarte(
                 db: widget.db,
                 v: erg[i],
-                titel: _modus == Modus.krieg
-                    ? tx('Kriegsteam ${i + 1}', 'War team ${i + 1}')
-                    : (i == 0 ? tx('Bestes Team', 'Best team') : tx('Alternative $i', 'Alternative $i')),
-                positionen: _modus == Modus.verteidigung,
-                modus: _modus,
+                titel: _kriegAngriff
+                    ? tx('Kriegsteam ${i + 1}', 'War team ${i + 1}') +
+                        (_tankFuerTeam(i) == null ? '' : tx(' · gegen ${elementName(_tankFuerTeam(i)!)}-Tank', ' · vs ${elementName(_tankFuerTeam(i)!)} tank'))
+                    : (_modus == Modus.krieg
+                        ? (i == 0 ? tx('Kriegs-Verteidigung', 'War defense') : tx('Kriegs-Verteidigung – Alternative $i', 'War defense – alternative $i'))
+                        : (i == 0 ? tx('Bestes Team', 'Best team') : tx('Alternative $i', 'Alternative $i'))),
+                positionen: _bauModus == Modus.verteidigung,
+                modus: _bauModus,
                 simChance: i < _simErg.length ? _simErg[i]?.prozent : null,
-                simInfo: i < _simErg.length && _simErg[i] != null ? _simText(_simErg[i]!) : null,
+                simInfo: i < _simErg.length && _simErg[i] != null ? _simText(_simErg[i]!, i) : null,
               ),
           if (erg != null && erg.isNotEmpty)
             Padding(
@@ -417,6 +494,149 @@ class _TeamBuilderSeiteState extends State<TeamBuilderSeite> {
         ],
       ),
     );
+  }
+
+  /// Allianzkrieg: Kriegsregel, Angriff/Verteidigung, Tankfarbe
+  Widget _kriegBereich(ThemeData t) {
+    final emp = regelEmpfehlung(_regel);
+    void neu(VoidCallback f) => setState(() {
+          f();
+          _zuruecksetzen();
+        });
+    return Card(
+      margin: const EdgeInsets.fromLTRB(12, 12, 12, 0),
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(tx('⚔️ Kriegsregel', '⚔️ War rule'), style: t.textTheme.titleMedium),
+          const SizedBox(height: 4),
+          DropdownButton<KriegsRegel>(
+            isExpanded: true,
+            value: _regel,
+            items: [
+              for (final r in KriegsRegel.values)
+                DropdownMenuItem(
+                  value: r,
+                  child: Text(Sprache.en || r == KriegsRegel.keine ? regelName(r) : '${regelName(r)} (${regelNameEn(r)})'),
+                ),
+            ],
+            onChanged: (r) => neu(() {
+              _regel = r ?? KriegsRegel.keine;
+              if (!regelMitFarbe(_regel)) _regelFarbe = null;
+              _kriegEinstellungenSpeichern();
+            }),
+          ),
+          if (regelMitFarbe(_regel)) ...[
+            const SizedBox(height: 4),
+            Text(tx('Welche Farbe wird verstärkt?', 'Which color is boosted?'), style: t.textTheme.titleSmall),
+            const SizedBox(height: 4),
+            Wrap(spacing: 6, runSpacing: 4, children: [
+              for (final f in elementFarben.keys)
+                ChoiceChip(
+                  avatar: CircleAvatar(backgroundColor: elementFarben[f], radius: 7),
+                  label: Text(elementName(f)),
+                  selected: _regelFarbe == f,
+                  onSelected: (_) => neu(() {
+                    _regelFarbe = f;
+                    _kriegEinstellungenSpeichern();
+                  }),
+                ),
+            ]),
+          ],
+          if (_regel != KriegsRegel.keine) ...[
+            const SizedBox(height: 6),
+            Text(regelWirkung(_regel), style: t.textTheme.bodyMedium),
+            if (emp.gut.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(top: 4),
+                child: Text('✅ ${tx('Stark', 'Strong')}: ${emp.gut}', style: t.textTheme.bodySmall),
+              ),
+            if (emp.schlecht.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(top: 2),
+                child: Text('❌ ${tx('Schwach', 'Weak')}: ${emp.schlecht}', style: t.textTheme.bodySmall),
+              ),
+          ],
+          const Divider(height: 20),
+          Wrap(spacing: 6, runSpacing: 4, children: [
+            ChoiceChip(
+              label: Text(tx('Angriff (6 Teams)', 'Attack (6 teams)')),
+              selected: !_kriegVert,
+              onSelected: (_) => neu(() => _kriegVert = false),
+            ),
+            ChoiceChip(
+              label: Text(tx('Kriegs-Verteidigung', 'War defense')),
+              selected: _kriegVert,
+              onSelected: (_) => neu(() {
+                _kriegVert = true;
+                _jeTankfarbe = false;
+              }),
+            ),
+          ]),
+          const SizedBox(height: 8),
+          _tankAuswahl(t, eigener: _kriegVert),
+        ]),
+      ),
+    );
+  }
+
+  /// Tankfarbe für die normale Verteidigung
+  Widget _tankBereich(ThemeData t, {required bool eigener}) => Padding(
+        padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
+        child: _tankAuswahl(t, eigener: eigener),
+      );
+
+  Widget _tankAuswahl(ThemeData t, {required bool eigener}) {
+    void neu(VoidCallback f) => setState(() {
+          f();
+          _zuruecksetzen();
+        });
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Text(eigener ? tx('🛡️ Eigene Tankfarbe (Mitte)', '🛡️ Your tank color (center)') : tx('🎯 Gegner-Tankfarbe', '🎯 Enemy tank color'),
+          style: t.textTheme.titleSmall),
+      const SizedBox(height: 4),
+      Wrap(spacing: 6, runSpacing: 4, children: [
+        ChoiceChip(
+          label: Text(tx('Egal', 'Any')),
+          selected: _tankFarbe == null && !_jeTankfarbe,
+          onSelected: (_) => neu(() {
+            _tankFarbe = null;
+            _jeTankfarbe = false;
+          }),
+        ),
+        for (final f in elementFarben.keys)
+          ChoiceChip(
+            avatar: CircleAvatar(backgroundColor: elementFarben[f], radius: 7),
+            label: Text(elementName(f)),
+            selected: _tankFarbe == f && !_jeTankfarbe,
+            onSelected: (_) => neu(() {
+              _tankFarbe = f;
+              _jeTankfarbe = false;
+            }),
+          ),
+        if (!eigener && _kriegAngriff)
+          ChoiceChip(
+            label: Text(tx('Je Team eine Farbe', 'One color per team')),
+            selected: _jeTankfarbe,
+            onSelected: (_) => neu(() {
+              _jeTankfarbe = true;
+              _tankFarbe = null;
+            }),
+          ),
+      ]),
+      const SizedBox(height: 4),
+      Text(
+        eigener
+            ? tx('Der Tank in der Mitte bekommt diese Farbe – z. B. wenn ihr in der Allianz eine Tankfarbe absprecht.',
+                'The center tank gets this color – e.g. if your alliance agreed on a tank color.')
+            : (_jeTankfarbe
+                ? tx('Team 1–5 gegen Feuer-, Eis-, Natur-, Heilig- und Finster-Tanks, Team 6 allgemein – so hast du für jeden Gegner das passende Team.',
+                    'Teams 1–5 vs fire, ice, nature, holy and dark tanks, team 6 general – a fitting team for every enemy.')
+                : tx('Die Teams bekommen Helden, die diesen Tank doppelt treffen (Feuer > Natur > Eis > Feuer, Heilig ⇄ Finster).',
+                    'Teams get heroes that hit this tank double (fire > nature > ice > fire, holy ⇄ dark).')),
+        style: t.textTheme.bodySmall,
+      ),
+    ]);
   }
 
   Widget _farbBereich(ThemeData t) {

@@ -11,6 +11,7 @@ import 'dart:math' as math;
 
 import '../daten/analyse.dart';
 import '../daten/datenbank.dart';
+import '../daten/kriegsregel.dart';
 import '../daten/talente.dart';
 import '../daten/team_builder.dart';
 import '../daten/werte.dart';
@@ -31,8 +32,8 @@ final Map<String, List<PruefTeam>> _cache = {};
 
 /// Starke, unterschiedliche Prüf-Teams aus aktuellen 5★-Helden.
 /// [modus]: verteidigung = Teams, gegen die man angreift; angriff = Teams, die angreifen.
-List<PruefTeam> pruefTeams(Datenbank db, Modus modus, {int anzahl = 6}) {
-  final key = '${db.version}|${modus.name}|$anzahl';
+List<PruefTeam> pruefTeams(Datenbank db, Modus modus, {int anzahl = 6, String? tankFarbe}) {
+  final key = '${db.version}|${modus.name}|$anzahl|${tankFarbe ?? '-'}';
   final alt = _cache[key];
   if (alt != null) return alt;
   final aktuell = db.helden.where((h) => !h.kommend && h.kostuemVon == null && h.sterne == 5 && h.datum.length >= 7).toList();
@@ -48,8 +49,11 @@ List<PruefTeam> pruefTeams(Datenbank db, Modus modus, {int anzahl = 6}) {
   const muster = <List<int>?>[null, [1, 1, 1, 1, 1], [3, 1, 1], [2, 2, 1], [3, 2], [4, 1], [5]];
   for (final mu in muster) {
     if (teams.length >= anzahl) break;
+    // Gegen eine bestimmte Tankfarbe: Prüf-Verteidigungen mit genau diesem Tank (Muster mit dieser Farbe)
     final b = TeamBuilder(Analyse(db),
-        farbMuster: mu, farbWunsch: mu == null ? const [] : List<String?>.filled(mu.length, null));
+        farbMuster: mu,
+        farbWunsch: mu == null ? const [] : List<String?>.filled(mu.length, null),
+        tankFarbe: modus == Modus.verteidigung ? tankFarbe : null);
     for (final v in b.baue(pool, modus, anzahl: 3)) {
       if (v.helden.length < 5) continue;
       final ids = v.helden.map((h) => h.basisId).toSet();
@@ -107,7 +111,10 @@ class _Auftrag {
   final List<Map<String, double>> famGegner;
   final bool verteidigt;
   final int kaempfe;
-  const _Auftrag(this.team, this.fam, this.gegner, this.famGegner, this.verteidigt, this.kaempfe);
+  final KriegsRegel regel;
+  final String? regelFarbe;
+  const _Auftrag(this.team, this.fam, this.gegner, this.famGegner, this.verteidigt, this.kaempfe,
+      {this.regel = KriegsRegel.keine, this.regelFarbe});
 }
 
 PruefErgebnis _pruefen(_Auftrag a) {
@@ -123,7 +130,9 @@ PruefErgebnis _pruefen(_Auftrag a) {
       final fremd = [
         for (var p = 0; p < a.gegner[g].length; p++) Kaempfer(a.gegner[g][p], a.verteidigt ? 0 : 1, p, familie: a.famGegner[g])
       ];
-      final k = a.verteidigt ? Kampf(fremd, eigen, r) : Kampf(eigen, fremd, r);
+      final k = a.verteidigt
+          ? Kampf(fremd, eigen, r, regel: a.regel, regelFarbe: a.regelFarbe)
+          : Kampf(eigen, fremd, r, regel: a.regel, regelFarbe: a.regelFarbe);
       final angreiferSiegt = k.spielen();
       if (angreiferSiegt != a.verteidigt) siege++;
       for (var p = 0; p < eigen.length; p++) {
@@ -150,6 +159,8 @@ Future<List<PruefErgebnis>> kandidatenPruefen(
   required int talent,
   int kaempfe = 100,
   void Function(int fertig, int gesamt)? fortschritt,
+  KriegsRegel regel = KriegsRegel.keine,
+  String? regelFarbe,
 }) async {
   final gegner = [for (final t in pruefung) pruefEinheiten(t.helden, zielStaerke, talent)];
   final famGegner = [for (final t in pruefung) familienWerte(db, t.helden)];
@@ -162,7 +173,8 @@ Future<List<PruefErgebnis>> kandidatenPruefen(
       for (var i = start; i < ende; i++)
         () async {
           final auftrag = _Auftrag(kandidaten[i], familienWerte(db, kandidaten[i].map((e) => e.held).toList()), gegner, famGegner,
-              verteidigt, kaempfe);
+              verteidigt, kaempfe,
+              regel: regel, regelFarbe: regelFarbe);
           out[i] = await _imIsolat(auftrag);
           fertig++;
           fortschritt?.call(fertig, kandidaten.length);

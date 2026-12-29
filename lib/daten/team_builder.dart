@@ -10,6 +10,7 @@ import 'dart:math' as math;
 import 'analyse.dart';
 import 'datenbank.dart';
 import 'konter.dart';
+import 'kriegsregel.dart';
 import 'sprache.dart';
 import 'talente.dart';
 import 'titan.dart';
@@ -22,7 +23,7 @@ enum Modus { verteidigung, angriff, krieg, titan, gegner }
 String modusName(Modus m) => switch (m) {
       Modus.verteidigung => tx('Verteidigung', 'Defense'),
       Modus.angriff => tx('Angriff / Raid', 'Attack / raid'),
-      Modus.krieg => tx('Krieg (6 Teams)', 'War (6 teams)'),
+      Modus.krieg => tx('Allianzkrieg', 'Alliance war'),
       Modus.titan => 'Titan',
       Modus.gegner => tx('Gegen ein Team', 'Against a team'),
     };
@@ -140,7 +141,42 @@ class TeamBuilder {
       this.schonGezeigt = const [],
       this.titan,
       this.konter,
-      this.gegnerFarbe});
+      this.gegnerFarbe,
+      this.regel = KriegsRegel.keine,
+      this.regelFarbe,
+      this.tankFarbe,
+      this.imKrieg = false});
+
+  /// Kriegsregel des aktuellen Allianzkriegs (wirkt im Modus Krieg und bei der Kriegs-Verteidigung)
+  final KriegsRegel regel;
+
+  /// Farbe bei „Elementarladung“ / „Steinverstärkung“
+  final String? regelFarbe;
+
+  /// Tankfarbe: im Krieg-Angriff die Farbe des GEGNER-Tanks, in der Verteidigung die Farbe des EIGENEN Tanks.
+  /// Nicht final: der Krieg-Modus kann je Team eine andere Gegner-Tankfarbe vorgeben.
+  String? tankFarbe;
+
+  /// Verteidigung ist eine Kriegs-Verteidigung (dann zählt die Kriegsregel)
+  final bool imKrieg;
+
+  /// Wirkt die Kriegsregel in diesem Modus?
+  bool regelAktiv(Modus m) => regel != KriegsRegel.keine && (m == Modus.krieg || (m == Modus.verteidigung && imKrieg));
+
+  final Map<String, ({double wert, String? gut, String? schlecht})> _regelCache = {};
+
+  /// Wie gut passt der Held zur Kriegsregel? (0 = neutral)
+  ({double wert, String? gut, String? schlecht}) regelVon(Held h) => _regelCache.putIfAbsent(
+      h.id,
+      () => regelHeld(regel, h,
+          farbe: regelFarbe, hauptRolle: hauptRolle(h), haltbarkeit: haltbarkeit(h), schlagkraft: schlagkraft(h)));
+
+  /// Tank-Farbvorteil im Krieg-Angriff: +1 = trifft den Gegner-Tank doppelt, −1 = halber Schaden
+  int tankVorteil(Held h) {
+    final tf = tankFarbe;
+    if (tf == null) return 0;
+    return farbVorteil(h.element, tf);
+  }
 
   /// Event-Helfer: Gegner sind überwiegend in dieser Farbe → Farbvorteil zählt
   final String? gegnerFarbe;
@@ -320,8 +356,55 @@ class TeamBuilder {
         _ => 0.75,
       };
 
-  /// Aufgaben im Team je Modus: Name, Effekte, Gewicht, wie viele Helden sinnvoll sind
-  List<Aufgabe> aufgaben(Modus m) => switch (m) {
+  /// Aufgaben im Team je Modus – angepasst an die Kriegsregel
+  List<Aufgabe> aufgaben(Modus m) {
+    final basis = _grundAufgaben(m);
+    if (!regelAktiv(m)) return basis;
+    final out = <Aufgabe>[];
+    for (final a in basis) {
+      switch (regel) {
+        case KriegsRegel.blutigerKrieg:
+          if (a.key == 'heilung') continue; // Heilung wirkt nicht
+          if (a.key == 'vert' || a.key == 'angriff' || a.key == 'schaden') {
+            out.add(Aufgabe(a.key, a.name, a.effekte, a.gewicht * 1.3, a.anzahl));
+            continue;
+          }
+        case KriegsRegel.pfeilhagel:
+          if (a.key == 'heilung' || a.key == 'schutz') {
+            out.add(Aufgabe(a.key, a.name, a.effekte, a.gewicht * 1.4, a.anzahl));
+            continue;
+          }
+        case KriegsRegel.feldhilfe:
+          if (a.key == 'vert' || a.key == 'mana') {
+            out.add(Aufgabe(a.key, a.name, a.effekte, a.gewicht * 1.25, a.anzahl));
+            continue;
+          }
+        case KriegsRegel.sturmangriff:
+        case KriegsRegel.manasturm:
+          if (a.key == 'mana' && m != Modus.titan) {
+            out.add(Aufgabe(a.key, a.name, a.effekte, a.gewicht * 1.3, a.anzahl));
+            continue;
+          }
+        case KriegsRegel.kriegsausgleich:
+          if (a.key == 'angriff' || a.key == 'schutz') {
+            out.add(Aufgabe(a.key, a.name, a.effekte, a.gewicht * 0.6, a.anzahl));
+            continue;
+          }
+        default:
+          break;
+      }
+      out.add(a);
+    }
+    if (regel == KriegsRegel.feldhilfe) {
+      out.add(Aufgabe('heilblock', tx('Heilung blockieren', 'Heal block'), const ['heal_block'], 0.9, 1));
+    }
+    if (regel == KriegsRegel.untoteHorde) {
+      out.add(Aufgabe('lakaien', tx('Lakaien', 'Minions'), const ['minions', 'mega_minions'], 0.6, 1));
+    }
+    return out;
+  }
+
+  List<Aufgabe> _grundAufgaben(Modus m) => switch (m) {
         Modus.verteidigung => [
             Aufgabe('tank', tx('Tank', 'Tank'), _tankFx, 1.6, 1),
             Aufgabe('schaden', tx('Flächenschaden', 'AoE damage'), _flaeche, 1.2, 2),
@@ -361,8 +444,11 @@ class TeamBuilder {
       final anbieter = t.where((h) => auf.effekte.any(h.effekte.contains)).toList()
         ..sort((x, y) => nutzen(y).compareTo(nutzen(x)));
       if (auf.key == 'tank' && t.isNotEmpty) {
-        // Tank: viel Leben/Verteidigung plus Verteidigungseffekte
-        final bester = t.reduce((x, y) => tankWert(x) >= tankWert(y) ? x : y);
+        // Tank: viel Leben/Verteidigung plus Verteidigungseffekte (bei fester Tankfarbe nur Helden dieser Farbe)
+        final tf = m == Modus.verteidigung ? tankFarbe : null;
+        final moeglich = tf == null ? t : t.where((h) => h.element == tf).toList();
+        if (moeglich.isEmpty) continue;
+        final bester = moeglich.reduce((x, y) => tankWert(x) >= tankWert(y) ? x : y);
         wert += auf.gewicht * tankWert(bester);
         zuordnung.putIfAbsent(bester.id, () => []).add(auf.name);
         continue;
@@ -422,6 +508,25 @@ class TeamBuilder {
     // Verteidigung: gleiche Farben, die man nicht auseinander stellen kann, sind ein Risiko
     if (m == Modus.verteidigung) extra -= 0.06 * unvermeidbareNachbarn(t);
 
+    // Kriegsregel: Helden, die zur Regel passen, zählen mehr (Heiler im Blutigen Krieg fast nichts)
+    if (regelAktiv(m)) {
+      extra += t.map((h) => regelVon(h).wert).reduce((x, y) => x + y) / t.length;
+      if (regelMitFarbe(regel) && regelFarbe != null) {
+        final n = t.where((h) => h.element == regelFarbe).length;
+        if (n >= 3) extra += 0.04;
+      }
+    }
+    // Krieg-Angriff gegen eine Tankfarbe: Helden mit Farbvorteil brechen den Tank, Helden mit Nachteil machen halben Schaden
+    if (m == Modus.krieg && tankFarbe != null) {
+      final stark = t.where((h) => tankVorteil(h) == 1).length;
+      final schwach = t.where((h) => tankVorteil(h) == -1).length;
+      extra += 0.30 * stark / t.length - 0.20 * schwach / t.length;
+    }
+    // Verteidigung mit fester Tankfarbe: ohne Helden dieser Farbe geht es nicht
+    if (m == Modus.verteidigung && tankFarbe != null && !t.any((h) => h.element == tankFarbe)) {
+      extra -= t.length >= 3 ? 0.5 : 0.1;
+    }
+
     extra -= schwachAbzug(t, m);
 
     // Aufgaben und echte Kampfkraft – ein Held muss seine Aufgabe auch überleben
@@ -468,7 +573,7 @@ class TeamBuilder {
     final grenzen = switch (m) {
       Modus.verteidigung => {'heiler': 1, 'sniper': 2, 'flaeche': 3, 'tank': 1, 'unterstuetzer': 3, 'sonstiges': 1},
       Modus.titan => {'heiler': 1, 'sniper': 3, 'flaeche': 2, 'tank': 1, 'unterstuetzer': 3, 'sonstiges': 1},
-      _ => {'heiler': 2, 'sniper': 2, 'flaeche': 3, 'tank': 1, 'unterstuetzer': 3, 'sonstiges': 1},
+      _ => {'heiler': regelAktiv(m) && regel == KriegsRegel.blutigerKrieg ? 0 : 2, 'sniper': 2, 'flaeche': 3, 'tank': 1, 'unterstuetzer': 3, 'sonstiges': 1},
     };
     var wert = 0.0;
     final gruende = <String>[];
@@ -590,6 +695,19 @@ class TeamBuilder {
   List<String> spielplan(List<Held> t, Modus m, {List<Held> gegner = const []}) {
     if (t.isEmpty) return const [];
     final plan = <String>[];
+    if (regelAktiv(m)) {
+      final tipp = regelTipp(regel, farbe: regelFarbe);
+      if (tipp.isNotEmpty) plan.add(tipp);
+    }
+    final tf = tankFarbe;
+    if (m == Modus.krieg && tf != null) {
+      final stark = starkGegen(tf);
+      final n = t.where((h) => tankVorteil(h) == 1).length;
+      if (stark != null) {
+        plan.add(tx('Gegen ${_farbName(tf)}-Tanks: ${_farbName(stark)} trifft doppelt ($n von ${t.length} Helden). Steine in der Mitte (unter dem Tank) in ${_farbName(stark)} kombinieren – so bricht der Tank zuerst.',
+            'Against ${_farbName(tf)} tanks: ${_farbName(stark)} hits double ($n of ${t.length} heroes). Match ${_farbName(stark)} tiles in the middle (under the tank) so the tank breaks first.'));
+      }
+    }
     if (m == Modus.verteidigung) {
       if (t.length == 5) {
         plan.add(tx('Mitte (Tank): ${t[2].nameL} – bekommt die meisten Steine ab, deshalb der robusteste Held.',
@@ -1163,6 +1281,37 @@ class TeamBuilder {
       }
     }
     final fuerAufgaben = m == Modus.gegner ? Modus.angriff : m;
+    // Kriegsregel: wer profitiert, wer leidet
+    if (regelAktiv(m)) {
+      final rn = regelName(regel);
+      for (final h in t) {
+        final rv = regelVon(h);
+        if (rv.gut != null && rv.wert > 0.02) gut.insert(0, '$rn: ${h.nameL} ${rv.gut}');
+        if (rv.schlecht != null && rv.wert < 0) schlecht.insert(0, '$rn: ${h.nameL} ${rv.schlecht}');
+      }
+    }
+    // Krieg-Angriff gegen eine Tankfarbe
+    final tf = tankFarbe;
+    if (m == Modus.krieg && tf != null) {
+      final stark = t.where((h) => tankVorteil(h) == 1).toList();
+      final schwach = t.where((h) => tankVorteil(h) == -1).toList();
+      (stark.length >= 3 ? gut : schlecht).insert(
+          0,
+          tx('${stark.length} von ${t.length} Helden treffen einen ${_farbName(tf)}-Tank doppelt',
+              '${stark.length} of ${t.length} heroes hit a ${_farbName(tf)} tank double'));
+      if (schwach.isNotEmpty) {
+        schlecht.add(tx('${schwach.map((h) => h.nameL).join(', ')} macht gegen einen ${_farbName(tf)}-Tank nur halben Schaden',
+            '${schwach.map((h) => h.nameL).join(', ')} deals only half damage vs a ${_farbName(tf)} tank'));
+      }
+    }
+    if (m == Modus.verteidigung && tf != null && t.length == 5) {
+      final mitte = (feste ?? aufstellen(t))[2];
+      (mitte.element == tf ? gut : schlecht).insert(
+          0,
+          mitte.element == tf
+              ? tx('Tank in ${_farbName(tf)}: ${mitte.nameL}', 'Tank in ${_farbName(tf)}: ${mitte.nameL}')
+              : tx('Kein passender ${_farbName(tf)}-Held für die Tank-Mitte', 'No suitable ${_farbName(tf)} hero for the tank spot'));
+    }
     schlecht.insertAll(0, harmonie(t, fuerAufgaben).gruende);
     schlecht.insertAll(0, zuSchwach(t, fuerAufgaben));
     if (farbMuster != null && farbWunsch.any((f) => f != null) && farbFehler(t) == 0) gut.insert(0, tx('Farbwahl: ${farbText()}', 'Colors: ${farbText()}'));
@@ -1211,6 +1360,8 @@ class TeamBuilder {
     var w = 0.0;
     // Tank: Leben und Verteidigung zählen am meisten
     w += 3.0 * tankWert(a[2]);
+    // Feste Tankfarbe (z. B. Allianz-Absprache im Krieg): die Mitte muss diese Farbe haben
+    if (tankFarbe != null && a[2].element != tankFarbe) w -= 8;
     // Flanken: schnelle Helden mit starker Spezialfähigkeit, die sich selbst halten können
     for (final i in const [0, 4]) {
       w += 1.0 * ((rollen(a[i])['flanke'] ?? 0) / 100) + 0.6 * tempoWert(a[i].tempoId) + 0.4 * haltbarkeit(a[i]).clamp(0.0, 1.2) / 1.2;
@@ -1373,17 +1524,21 @@ class TeamBuilder {
     ];
   }
 
-  /// Krieg: mehrere Teams, jeder Held nur einmal
-  List<TeamVorschlag> krieg(List<Held> pool, {int teams = 6}) {
+  /// Krieg: mehrere Teams, jeder Held nur einmal.
+  /// [tankFarben]: Gegner-Tankfarbe je Team (null-Einträge = beliebig); ohne Angabe gilt [tankFarbe] für alle.
+  List<TeamVorschlag> krieg(List<Held> pool, {int teams = 6, List<String?>? tankFarben}) {
     final rest = [...pool];
     final out = <TeamVorschlag>[];
+    final fest = tankFarbe;
     for (var i = 0; i < teams; i++) {
+      if (tankFarben != null) tankFarbe = i < tankFarben.length ? tankFarben[i] : fest;
       final v = baue(rest, Modus.krieg, anzahl: zufall == null ? 1 : 2);
       if (v.isEmpty || v.first.helden.length < 5) break;
       out.add(v.first);
       final benutzt = v.first.helden.map((h) => h.basisId).toSet();
       rest.removeWhere((h) => benutzt.contains(h.basisId));
     }
+    tankFarbe = fest;
     return out;
   }
 
@@ -1405,6 +1560,8 @@ class TeamBuilder {
       var w = kraft(h) / 1500 + rolle / 100 + 0.8 * wirkung(h, m == Modus.gegner ? Modus.angriff : m);
       if (m == Modus.titan && titanFarbe != null) w += 0.6 * farbVorteil(h.element, titanFarbe);
       if (gegnerFarbe != null && m != Modus.titan) w += 0.4 * farbVorteil(h.element, gegnerFarbe!);
+      if (regelAktiv(m)) w += 1.5 * regelVon(h).wert;
+      if (m == Modus.krieg && tankFarbe != null) w += 0.5 * tankVorteil(h);
       if (m == Modus.gegner && gegner.isNotEmpty) {
         final tank = gegner.length >= 3 ? gegner[2] : gegner.first;
         w += 0.3 * farbVorteil(h.element, tank.element);
@@ -1449,6 +1606,16 @@ class TeamBuilder {
         auswahl.addAll(anbieter.take(5));
       }
       auswahl.addAll(liste.where((h) => h.element == kp.hauptFarbe).take(10));
+    }
+    // Feste Tankfarbe / Regel-Farbe / Gegner-Tank: genug Helden der passenden Farbe in die Auswahl
+    if (m == Modus.verteidigung && tankFarbe != null) {
+      auswahl.addAll((liste.where((h) => h.element == tankFarbe).toList()..sort((x, y) => tankWert(y).compareTo(tankWert(x)))).take(8));
+    }
+    if (m == Modus.krieg && tankFarbe != null) {
+      auswahl.addAll(liste.where((h) => tankVorteil(h) == 1).take(15));
+    }
+    if (regelAktiv(m) && regelMitFarbe(regel) && regelFarbe != null) {
+      auswahl.addAll(liste.where((h) => h.element == regelFarbe).take(12));
     }
     // Mit Farbwahl: je Farbe die besten Helden dazunehmen, damit genug von jeder Farbe da sind
     if (farbMuster != null) {

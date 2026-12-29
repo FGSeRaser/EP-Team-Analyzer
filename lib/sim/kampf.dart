@@ -14,6 +14,7 @@
 import 'dart:math' as math;
 
 import '../daten/datenbank.dart';
+import '../daten/kriegsregel.dart';
 import '../daten/team_builder.dart' show farbVorteil;
 
 const simFarben = ['rot', 'blau', 'gruen', 'gelb', 'lila'];
@@ -114,7 +115,8 @@ class Kaempfer {
   final String el, klasse;
   final double atk0, def0;
   double maxhp, hp, boost = 0, mana = 0;
-  final double tiles, krit, heilBonus, talentChance;
+  double tiles;
+  final double krit, heilBonus, talentChance;
   bool lebt = true;
   final List<SimEffekt> fx = [];
   final List<_Diener> diener = [];
@@ -182,9 +184,25 @@ class Kampf {
   final int maxRunden;
   late List<List<String?>> brett;
 
-  Kampf(List<Kaempfer> angreifer, List<Kaempfer> verteidiger, this.r, {this.mitLog = false, this.maxRunden = 60})
+  /// Kriegsregel (Allianzkrieg) – Zahlen sind Schätzungen, siehe lib/daten/kriegsregel.dart
+  final KriegsRegel regel;
+  final String? regelFarbe;
+
+  bool get _blutig => regel == KriegsRegel.blutigerKrieg;
+
+  Kampf(List<Kaempfer> angreifer, List<Kaempfer> verteidiger, this.r,
+      {this.mitLog = false, this.maxRunden = 60, this.regel = KriegsRegel.keine, this.regelFarbe})
       : s = [angreifer, verteidiger] {
     brett = _neuesBrett();
+    if (regel == KriegsRegel.sturmangriff) {
+      // Mana-Tempo aller Helden „sehr schnell“ (Truppen-Mana wirkt weiter)
+      for (final seite in s) {
+        for (final k in seite) {
+          k.tiles = k.tiles * _kacheln['very_fast']! / (_kacheln[k.held.tempoId] ?? 10);
+        }
+      }
+    }
+    if (regel == KriegsRegel.untoteHorde) _skeletteRufen();
     for (final k in verteidiger) {
       k.schlag = 1 + r.nextInt(4);
     }
@@ -345,7 +363,7 @@ class Kampf {
   }
 
   double _heilen(Kaempfer z, double menge, {bool boost = false, Kaempfer? quelle}) {
-    if (!z.lebt || menge <= 0) return 0;
+    if (!z.lebt || menge <= 0 || _blutig) return 0;
     menge *= math.max(0.0, 1 + z.summe('healin'));
     final fiend = z.fx.where((e) => e.k == 'fiend').firstOrNull;
     if (fiend != null) {
@@ -395,7 +413,7 @@ class Kampf {
     if (art != 'dot' && z.passive.contains('mana_on_damage_received')) z.mana = math.min(1.0, z.mana + 0.02);
     if (z.hp > 0 && z.hp < z.maxhp * 0.3 && z.passive.contains('heal_mana_on_low_health_once') && !z.fx.any((e) => e.k == 'lowhp')) {
       z.fx.add(SimEffekt('lowhp', 0, 999, true, nd: true));
-      z.hp += z.maxhp * 0.15;
+      if (!_blutig) z.hp += z.maxhp * 0.15;
       z.mana = math.min(1.0, z.mana + 0.15);
     }
     if (z.hp <= 0) {
@@ -407,6 +425,18 @@ class Kampf {
   }
 
   void _tod(Kaempfer k) {
+    if (_blutig) {
+      // Blutiger Krieg: keine Wiederbelebung jeder Art
+      k
+        ..hp = 0
+        ..boost = 0
+        ..lebt = false
+        ..mana = 0;
+      k.fx.clear();
+      k.diener.clear();
+      _log('${_wer(k)} fällt');
+      return;
+    }
     final sr = k.fx.where((e) => e.k == 'selfrev').firstOrNull;
     // Kämpfer-Talent: jede weitere Wiederbelebung wird halb so wahrscheinlich (Renewal 2026)
     if (k.klasse == 'fighter' && r.nextDouble() < k.talentChance * math.pow(0.5, k.talentRevives) * _reviveFaktor[k.seite]) {
@@ -599,6 +629,9 @@ class Kampf {
     // Truppen-Fähigkeit: Spezialfähigkeit zündet ein zweites Mal
     if (!nochmal && k.truppe.doppelt > 0 && r.nextDouble() < k.truppe.doppelt && !vorbei) {
       _log('${_wer(k)} zündet ein zweites Mal (Truppe)');
+      zuenden(k, nochmal: true);
+    } else if (!nochmal && regel == KriegsRegel.kleefeld && r.nextDouble() < 0.15 && !vorbei) {
+      _log('${_wer(k)} zündet noch einmal (Kleefeld)');
       zuenden(k, nochmal: true);
     }
   }
@@ -806,6 +839,7 @@ class Kampf {
   }
 
   void _wiederbeleben(Kaempfer k) {
+    if (_blutig) return;
     for (final s in k.sp.where((s) => s['a'] == 'revive')) {
       for (final f in this.s[k.seite]) {
         if (f.lebt) continue;
@@ -1007,7 +1041,8 @@ class Kampf {
         if (r.nextDouble() < kc) krit = 1.0;
       }
       final bp = farbe.any((k) => k.hat('bypass'));
-      final dmg = simRoh(a, ziel.verteidigung(bypass: bp)) * (1 + krit + el + comb) * (0.98 + 0.04 * r.nextDouble());
+      final verstaerkt = regel == KriegsRegel.steinverstaerkung && c == regelFarbe ? 1.3 : 1.0;
+      final dmg = simRoh(a, ziel.verteidigung(bypass: bp)) * (1 + krit + el + comb) * verstaerkt * (0.98 + 0.04 * r.nextDouble());
       _schaden(ziel, dmg, farbe.isEmpty ? null : farbe.first, art: 'normal');
       ziel.mana = math.min(1.0, ziel.mana + 0.5 / ziel.tiles * _manaFaktor(ziel));
       for (final k in farbe) {
@@ -1044,6 +1079,60 @@ class Kampf {
     }
   }
 
+  // ------------------------------------------------------------------ Kriegsregeln
+  void _skeletteRufen() {
+    for (final seite in s) {
+      for (final k in seite) {
+        if (k.lebt && k.diener.isEmpty) k.diener.add(_Diener(k.maxhp * 0.2, k.atk0 * 0.2));
+      }
+    }
+  }
+
+  /// Wirkung der Kriegsregel am Ende einer Runde (Leiste füllt sich etwa alle 4 Züge)
+  void _regelRunde() {
+    if (regel == KriegsRegel.feldhilfe) {
+      for (final k in lebende(1)) {
+        k.hp = math.min(k.maxhp, k.hp + k.maxhp * 0.025);
+      }
+    }
+    if (runde % 4 != 0) return;
+    switch (regel) {
+      case KriegsRegel.pfeilhagel:
+        for (final k in lebende(0)) {
+          k.hp -= k.hp * 0.08;
+        }
+      case KriegsRegel.manasturm:
+        for (final seite in s) {
+          for (final k in seite) {
+            if (k.lebt) k.mana = math.min(1.0, k.mana + 0.25);
+          }
+        }
+      case KriegsRegel.kriegsausgleich:
+        for (final seite in s) {
+          for (final k in seite) {
+            k.fx.removeWhere((e) => !e.nd);
+          }
+        }
+      case KriegsRegel.elementarladung:
+        for (final seite in s) {
+          for (final k in seite) {
+            if (k.lebt && k.el == regelFarbe) {
+              _effekt(k, 'atk', 0.2, 3, true);
+              _effekt(k, 'def', 0.2, 3, true);
+            }
+          }
+        }
+      case KriegsRegel.angriffsbonus:
+        for (final k in lebende(1)) {
+          k.fx.add(SimEffekt('atk', 0.1, 999, true, nd: true, x: 'stack'));
+        }
+      case KriegsRegel.untoteHorde:
+        _skeletteRufen();
+      default:
+        break;
+    }
+  }
+
   /// Für Tests: Zugende einer Seite (Effekte ticken)
   void spielenEinenZugEnde(int seite) => _ticken(seite);
 
@@ -1056,6 +1145,7 @@ class Kampf {
       if (vorbei) break;
       _kiZug();
       _ticken(0);
+      if (regel != KriegsRegel.keine && !vorbei) _regelRunde();
     }
     return gewonnen;
   }
