@@ -47,21 +47,28 @@ List<PruefTeam> pruefTeams(Datenbank db, Modus modus, {int anzahl = 6, String? t
   final teams = <PruefTeam>[];
   // Verschiedene Farbmuster, damit die Prüf-Teams unterschiedlich sind
   const muster = <List<int>?>[null, [1, 1, 1, 1, 1], [3, 1, 1], [2, 2, 1], [3, 2], [4, 1], [5]];
-  for (final mu in muster) {
-    if (teams.length >= anzahl) break;
-    // Gegen eine bestimmte Tankfarbe: Prüf-Verteidigungen mit genau diesem Tank (Muster mit dieser Farbe)
-    final b = TeamBuilder(Analyse(db),
-        farbMuster: mu,
-        farbWunsch: mu == null ? const [] : List<String?>.filled(mu.length, null),
-        tankFarbe: modus == Modus.verteidigung ? tankFarbe : null);
-    for (final v in b.baue(pool, modus, anzahl: 3)) {
-      if (v.helden.length < 5) continue;
-      final ids = v.helden.map((h) => h.basisId).toSet();
-      // Nicht zu ähnlich zu einem schon gewählten Prüf-Team
-      if (teams.any((t) => t.helden.where((h) => ids.contains(h.basisId)).length >= 3)) continue;
-      teams.add(PruefTeam(v.helden));
-      break;
+  // Erster Durchgang: je Farbmuster ein Team. Zweiter Durchgang (falls noch zu wenige, z. B. nach neuen
+  // Heldendaten): je Muster mehr Vorschläge ansehen und weitere unterschiedliche Teams nehmen.
+  for (final durchgang in const [(vorschlaege: 3, jeMuster: 1), (vorschlaege: 8, jeMuster: 2)]) {
+    for (final mu in muster) {
+      if (teams.length >= anzahl) break;
+      // Gegen eine bestimmte Tankfarbe: Prüf-Verteidigungen mit genau diesem Tank
+      final b = TeamBuilder(Analyse(db),
+          farbMuster: mu,
+          farbWunsch: mu == null ? const [] : List<String?>.filled(mu.length, null),
+          tankFarbe: modus == Modus.verteidigung ? tankFarbe : null);
+      var neu = 0;
+      for (final v in b.baue(pool, modus, anzahl: durchgang.vorschlaege)) {
+        if (teams.length >= anzahl || neu >= durchgang.jeMuster) break;
+        if (v.helden.length < 5) continue;
+        final ids = v.helden.map((h) => h.basisId).toSet();
+        // Nicht zu ähnlich zu einem schon gewählten Prüf-Team
+        if (teams.any((t) => t.helden.where((h) => ids.contains(h.basisId)).length >= 3)) continue;
+        teams.add(PruefTeam(v.helden));
+        neu++;
+      }
     }
+    if (teams.length >= anzahl) break;
   }
   _cache[key] = teams;
   return teams;
