@@ -662,3 +662,4 @@ Mi/Do	02.12.26	03.12.26		War mode: Rush
     expect(spottTank.length, greaterThan(spott.length ~/ 2), reason: 'Helden mit Spott sind meist Tanks');
   });
 }
+
